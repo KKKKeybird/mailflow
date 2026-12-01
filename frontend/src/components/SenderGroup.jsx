@@ -1,3 +1,4 @@
+import { uniqueListRows } from '../utils/listRows.js';
 import { senderMemberCacheKey } from '../utils/messageRowTree.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -253,7 +254,7 @@ export default function SenderGroup({ message, cacheKey, params, expanded, onTog
       </header>}
       {expanded && <div ref={scrollRef} onScroll={e => { if (detail && restored.current) useStore.getState().setSenderViewState(cacheKey, { [scrollField]: e.currentTarget.scrollTop }); }} onKeyDown={onListKeyDown} tabIndex={0} style={{ flex: 1, minHeight: 0, overflowY: 'auto', outline: 'none', overscrollBehavior: 'contain' }}>
         {toolbar}
-        {rows.map(renderRow)}
+        {uniqueListRows(rows, params.threaded === 'true').map(renderRow)}
         {!loading && !error && !rows.length && <div style={{ padding: 20, color: 'var(--text-tertiary)', textAlign: 'center' }}>{t('senderGrouping.noMail')}</div>}
         {error && <button type="button" style={controlStyle} onClick={() => setRetry(v => v + 1)}>{t('messageList.senderGroupLoadError')}</button>}
         {loading && <div role="status" style={{ padding: 12 }}>{t('common.loading')}</div>}

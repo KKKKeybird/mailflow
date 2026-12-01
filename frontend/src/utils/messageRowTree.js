@@ -1,14 +1,18 @@
+import { isThreadedList, uniqueListRows } from './listRows.js';
+
 export const senderCacheKey = (context, sender) => `sender:${context}:${sender}`;
 export const senderMemberCacheKey = (key, unreadOnly) => unreadOnly ? `sender:unread:${JSON.stringify(key)}` : key;
 
 export function messageRowTree(state) {
-  let roots = state.searchQuery?.trim() ? state.searchResults : state.messages;
+  const search = Boolean(state.searchQuery?.trim());
+  const threaded = isThreadedList(state, { search });
+  let roots = uniqueListRows((search ? state.searchResults : state.messages) || [], threaded);
   if (!state.searchQuery?.trim() && state.senderListGroup) {
     const group = roots?.find(message => message.sender_group && senderCacheKey(state.senderGroupContext, message.sender_group) === state.senderListGroup);
     if (group) roots = [group];
   }
   const mailNode = (message, parent = '', sender = null) => {
-    const thread = !state.searchQuery?.trim() && state.threadedView && Number(message.message_count) > 1 && message.thread_id;
+    const thread = threaded && Number(message.message_count) > 1 && message.thread_id;
     const key = `${parent}/${thread ? 'thread:' + message.thread_id : 'message:' + message.id}`;
     const kind = thread ? 'thread' : 'message';
     const children = thread && (state.includeCachedChildren || state.expandedThreadId === message.thread_id)
@@ -20,13 +24,15 @@ export function messageRowTree(state) {
     if (!message.sender_group) return mailNode(message);
     const key = senderCacheKey(state.senderGroupContext, message.sender_group);
     return { key, kind: 'sender', message, children: state.expandedSenders?.has(key)
-      ? (state.threadMessages[senderMemberCacheKey(key, state.senderViewState?.[key]?.unreadOnly)] || []).map(m => mailNode(m, key, message.sender_group)) : [] };
+      ? uniqueListRows(state.threadMessages[senderMemberCacheKey(key, state.senderViewState?.[key]?.unreadOnly)] || [], threaded)
+        .map(m => mailNode(m, key, message.sender_group)) : [] };
   });
 }
 
 export function actionableMessageRows(state) {
   if (!(state.messages || []).some(m => m.sender_group) || state.searchQuery?.trim()) {
-    return state.searchQuery?.trim() ? state.searchResults : state.messages;
+    const search = Boolean(state.searchQuery?.trim());
+    return uniqueListRows((search ? state.searchResults : state.messages) || [], isThreadedList(state, { search }));
   }
   const rows = [];
   const visit = node => { if (node.kind !== 'sender') rows.push(node.message); node.children.forEach(visit); };

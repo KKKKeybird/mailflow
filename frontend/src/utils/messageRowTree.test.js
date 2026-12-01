@@ -86,3 +86,18 @@ test('unread caches cannot collide with a sender name ending in :unread', () => 
   const state = { messages: [head], senderGroupContext: '{}', expandedSenders: new Set([key]), senderViewState: { [key]: { unreadOnly: true } }, threadMessages: { [key]: [one, { ...two, is_read: true }], [senderMemberCacheKey(key, true)]: [one] } };
   assert.deepEqual(actionableMessageRows(state).map(row => row.id), ['one']);
 });
+
+test('conversation deduplication keeps separate sender cards and scopes their rows', () => {
+  const s = { ...state(), threadedView: true };
+  const other = { ...head, id: 'sender:other@example.com', sender_group: 'other@example.com', thread_id: 'shared' };
+  s.messages = [{ ...head, thread_id: 'shared' }, other, { ...one, thread_id: 'shared' }];
+  s.threadMessages[key] = [
+    { ...one, thread_id: 'shared', message_count: 2 },
+    { ...two, thread_id: 'shared', message_count: 2 },
+  ];
+
+  const roots = messageRowTree(s);
+  assert.deepEqual(roots.map(node => node.message.id), [head.id, other.id, one.id]);
+  assert.deepEqual(roots[0].children.map(node => node.message.id), [two.id]);
+  assert.deepEqual(actionableMessageRows(s).map(message => message.id), [two.id, one.id]);
+});
