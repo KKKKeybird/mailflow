@@ -697,7 +697,10 @@ export async function patchPreferences(req, res) {
           categorizationEnabled, markReadBehavior, markReadDelay, aiActions,
           autoLockMinutes, showMobileAvatars, gravatarAvatars, folderSyncInterval,
           folderOrder, senderFavicons, showMessagePreviews, defaultSender,
-          conversationMode, hoverActionSet, groupedSenders, senderGroupMappings, senderGroupLabels, autoOpenReplyDrafts, afterRemove, darkEmailBodies, listSort, timeFormat, sessionDays } = req.body;
+          conversationMode, hoverActionSet, groupedSenders, senderGroupMappings, senderGroupLabels, autoOpenReplyDrafts, afterRemove, darkEmailBodies, listSort, timeFormat, sessionDays, autosaveDrafts } = req.body;
+  if (autosaveDrafts !== undefined && typeof autosaveDrafts !== 'boolean') {
+    return res.status(400).json({ error: 'autosaveDrafts must be a boolean' });
+  }
   if (autoOpenReplyDrafts !== undefined && typeof autoOpenReplyDrafts !== 'boolean') {
     return res.status(400).json({ error: 'autoOpenReplyDrafts must be a boolean' });
   }
@@ -838,6 +841,7 @@ export async function patchPreferences(req, res) {
       || CASE WHEN $51::jsonb IS NOT NULL THEN jsonb_build_object('listSort', $51::jsonb) ELSE '{}'::jsonb END
       || CASE WHEN $52::text IS NOT NULL THEN jsonb_build_object('timeFormat', $52::text) ELSE '{}'::jsonb END
       || CASE WHEN $53::int IS NOT NULL THEN jsonb_build_object('sessionDays', $53::int) ELSE '{}'::jsonb END
+      || CASE WHEN $54::boolean IS NOT NULL THEN jsonb_build_object('autosaveDrafts', $54::boolean) ELSE '{}'::jsonb END
     WHERE id = $1
   `, [req.session.userId, theme ?? null, font ?? null, layout ?? null, notificationSound ?? null,
       pageSize ?? null, scrollMode ?? null, syncInterval ?? null,
@@ -848,7 +852,7 @@ export async function patchPreferences(req, res) {
       categorizationEnabled ?? null, markReadBehaviorVal, markReadDelayVal, aiActionsJson,
       rightSidebarWidth, rightSidebarHidden, gtdCollapsedSectionsJson, gtdPetSlug, autoLockMinutesVal,
       showMobileAvatars ?? null, gravatarAvatars ?? null, folderSyncIntervalVal, folderOrderJson, senderFaviconsVal,
-      showMessagePreviews ?? null, defaultSenderVal, conversationModeVal, hoverActionSetJson, autoOpenReplyDrafts ?? null, groupedSendersJson, senderGroupMappings === undefined ? null : JSON.stringify(senderGroupMappings), senderGroupLabels === undefined ? null : JSON.stringify(senderGroupLabels), afterRemoveVal, darkEmailBodies ?? null, listSortJson, timeFormatVal, sessionDaysVal]);
+      showMessagePreviews ?? null, defaultSenderVal, conversationModeVal, hoverActionSetJson, autoOpenReplyDrafts ?? null, groupedSendersJson, senderGroupMappings === undefined ? null : JSON.stringify(senderGroupMappings), senderGroupLabels === undefined ? null : JSON.stringify(senderGroupLabels), afterRemoveVal, darkEmailBodies ?? null, listSortJson, timeFormatVal, sessionDaysVal, autosaveDrafts ?? null]);
 
   if (sessionDaysVal != null) {
     rememberSessionDays(req.session.userId, sessionDaysVal);

@@ -7,7 +7,7 @@ import { resolveConversationMode, groupsMessageList, conversationModeTransition,
 import { applyMessageUpdate } from '../utils/readState.js';
 import { api } from '../utils/api.js';
 import { signOut as signOutAndLeave } from '../utils/signOut.js';
-import { mergeCountSnapshots, adjustCountPending, expireCountPending, settleCountPending, displayCountSnapshot, mergeFolderSnapshots } from '../utils/countSnapshots.js';
+import { mergeCountSnapshots, adjustCountPending, expireCountPending, nextCountDeadline, settleCountPending, displayCountSnapshot, mergeFolderSnapshots } from '../utils/countSnapshots.js';
 import { resolveSelectedAccount, pruneFolders } from '../utils/accountScope.js';
 import { UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { aiRuns } from '../utils/aiRunRegistry.js';
@@ -36,6 +36,7 @@ import { removeThreadCacheEntry } from '../utils/threadedArchive.js';
 import i18n, { initialLanguage } from '../i18n.js';
 import { createPrefSaveQueue } from '../utils/prefSaveQueue.js';
 import { compareListOrder, isDefaultListOrder, listOrderFor, listSortKey } from '../utils/listSort.js';
+import { isThreadedList, listRowKey, uniqueListRows } from '../utils/listRows.js';
 
 // Accumulate rapid preference changes and flush at most once per second. The queue itself
 // lives in prefSaveQueue.js so its behaviour is testable without a network or a DOM.
@@ -102,20 +103,24 @@ let pendingCountTimer;
 const SCHEDULED_RESET = {
   scheduledCount: 0, scheduledAttention: 0, scheduledList: null, scheduledSummaries: {}, scheduledHighlight: null,
 };
+// Looks at the optimistic windows at their next deadline (utils/countSnapshots.js): retires the
+// ones that are done and asks the server for its count again, which is what settles the rest. A
+// window the server has not counted since its change is held past its backstop, so this keeps
+// asking every PENDING_COUNT_MS until a count comes back or the hold ends.
 function expirePendingCounts() {
   clearTimeout(pendingCountTimer);
-  const deadlines = Object.values(useStore.getState().pendingCounts).map(p => p.expiresAt);
-  if (!deadlines.length) { pendingCountTimer = null; return; }
+  const deadline = nextCountDeadline(useStore.getState().pendingCounts);
+  if (deadline == null) { pendingCountTimer = null; return; }
   pendingCountTimer = setTimeout(() => {
     pendingCountTimer = null;
     const state = useStore.getState();
     if (state.isLocked) return;
-    const pending = expireCountPending(state.pendingCounts);
+    const pending = expireCountPending(state.pendingCounts, Date.now(), state.serverUnreadCounts);
     useStore.setState({ pendingCounts: pending,
       unreadCounts: displayCountSnapshot(state.serverUnreadCounts, pending, state.accounts) });
     if (Object.keys(pending).length) expirePendingCounts();
     window.dispatchEvent(new CustomEvent('mailflow:counts_refresh'));
-  }, Math.max(1, Math.min(...deadlines) - Date.now()));
+  }, Math.max(1, deadline - Date.now()));
 }
 
 // The list a message was taken out of, by id, until it is put back (#630). An Undo, or a failed
@@ -127,10 +132,17 @@ const listViewOf = state => JSON.stringify([state.selectedAccountId ?? null, sta
   String(state.searchQuery || '').trim(), Boolean(state.searchAllFolders), state.activeGtdTab ?? null, Boolean(state.threadedView),
   listOrderFor(state.listSort, state.selectedAccountId, state.selectedFolder), state.listFilter ?? null,
   state.senderListGroup ?? null, state.senderGroupContext ?? null]);
+// The rows the list showed, as it showed them, by id, until they are put back. A conversation
+// acted on as a whole is put back message by message from the pane's copies, which carry no
+// conversation counts and include the reader's own replies; a list of conversations takes back the
+// row it showed (restoreMessages).
+const removedListedRows = new Map();
 function noteRemoved(state, ids) {
   if (removedFromView.size > 5000) removedFromView.clear();
+  if (removedListedRows.size > 5000) removedListedRows.clear();
   const view = listViewOf(state);
   for (const id of ids) removedFromView.set(id, view);
+  for (const m of state.messages) if (ids.has(m.id)) removedListedRows.set(m.id, m);
 }
 
 export const useStore = create((set, get) => ({
@@ -181,7 +193,7 @@ export const useStore = create((set, get) => ({
         enabledPlugins: [], autoLockMinutes: 0, sessionDays: 0, blockRemoteImages: true,
         imageWhitelist: { addresses: [], domains: [] }, shortcuts: {}, aiActions: null,
         hiddenFolders: {}, categorizationEnabled: false, gtdPetSlug: null,
-        autoOpenReplyDrafts: false, afterRemove: 'next', darkEmailBodies: true,
+        autoOpenReplyDrafts: false, afterRemove: 'next', darkEmailBodies: true, autosaveDrafts: true,
         // Folder shortcuts name the previous user's accounts and folders. Left in place, the
         // next user's first favorite saved them into that user's own preferences.
         favoriteFolders: [], recentFolders: [], defaultSender: '', listSort: {},
@@ -434,9 +446,13 @@ export const useStore = create((set, get) => ({
   }),
   restoreMessages: (msgs) => set(state => {
     const view = listViewOf(state);
+    const listedRows = new Map();
     const restored = (Array.isArray(msgs) ? msgs : [msgs]).filter(m => {
       const from = removedFromView.get(m?.id);
       removedFromView.delete(m?.id);
+      const row = removedListedRows.get(m?.id);
+      removedListedRows.delete(m?.id);
+      if (row && from === view) listedRows.set(m.id, row);
       return from === undefined || from === view;
     });
     if (!restored.length) return {};
@@ -450,10 +466,20 @@ export const useStore = create((set, get) => ({
     // present, else id): if the message is already present — including re-added by a network
     // refresh under a regenerated id (matched via Message-ID) — skip it. The local copy carries the
     // freshest optimistic state, so we prefer it over the server view. See missingByIdentity.
-    const missing = missingByIdentity(state.messages, list);
+    // Restore the original listed representative of a conversation, even when the
+    // action included a newer reply in Sent. Sender member caches keep their own rows.
+    const threadedList = isThreadedList(state);
+    const listedKeys = new Set([...listedRows.values()].map(row => listRowKey(row, true)));
+    const candidates = threadedList && listedRows.size
+      ? list.flatMap(m => listedRows.has(m.id) ? [listedRows.get(m.id)]
+        : listedKeys.has(listRowKey(m, true)) ? [] : [m])
+      : list;
     const senderHeads = restoredState.messages;
+    const listed = new Set(senderHeads.map(m => listRowKey(m, threadedList)));
+    const missing = uniqueListRows(missingByIdentity(senderHeads, candidates)
+      .filter(m => !listed.has(listRowKey(m, threadedList))), threadedList);
     if (missing.length === 0 && !state.searchQuery.trim()) return { threadMessages, messages: sortList(senderHeads) };
-    const missingFromSearch = missingByIdentity(state.searchResults, list);
+    const missingFromSearch = uniqueListRows(missingByIdentity(state.searchResults, list), false);
     return {
       threadMessages,
       messages: sortList(missing.length ? [...senderHeads, ...missing] : senderHeads),
@@ -627,7 +653,25 @@ export const useStore = create((set, get) => ({
   },
   replyDrafts: {},
   replyDraftRevision: 0,
-  invalidateReplyDrafts: () => set(state => ({ replyDrafts: {}, replyDraftRevision: state.replyDraftRevision + 1 })),
+  // A draft changed: every status is looked up again. What is known stays on screen until its new
+  // status arrives, marked stale (source 'stale', which a cached result replaces): emptied, the
+  // Reply draft marker disappeared and came back on every autosave of a reply, and the reading
+  // pane jumped with it (#810). A status the new lookup does not answer for is dropped after it
+  // (dropStaleReplyDrafts), so a marker never outlives its draft.
+  invalidateReplyDrafts: () => set(state => ({
+    replyDrafts: Object.fromEntries(Object.entries(state.replyDrafts)
+      .filter(([, status]) => status?.exists === true)
+      .map(([id, status]) => [id, { ...status, source: 'stale' }])),
+    replyDraftRevision: state.replyDraftRevision + 1,
+  })),
+  dropStaleReplyDrafts: (ids, revision) => set(state => {
+    if (revision !== state.replyDraftRevision) return {};
+    const stale = ids.filter(id => state.replyDrafts[id]?.source === 'stale');
+    if (!stale.length) return {};
+    const next = { ...state.replyDrafts };
+    for (const id of stale) delete next[id];
+    return { replyDrafts: next };
+  }),
   setReplyDraftStatus: (id, status, source, revision) => set(state => {
     if (revision !== undefined && revision !== state.replyDraftRevision) return {};
     if (source === 'cached' && state.replyDrafts[id]?.source === 'live') return {};
@@ -753,7 +797,8 @@ export const useStore = create((set, get) => ({
   // Notifications
   notifications: [],
   addNotification: (n) => set(state => ({
-    notifications: [{ ...n, id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` }, ...state.notifications].slice(0, 5)
+    // createdAt: an Undo bar counts its window from here, wherever it shows (utils/undoBarHost.js).
+    notifications: [{ createdAt: Date.now(), ...n, id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` }, ...state.notifications].slice(0, 5)
   })),
   dismissUndoNotifications: (matches = () => true) => set(state => ({
     notifications: state.notifications.filter(n => typeof n.onUndo !== 'function' || !matches(n)),
@@ -996,6 +1041,16 @@ export const useStore = create((set, get) => ({
     localStorage.setItem('mailflow_dark_email_bodies', String(Boolean(value)));
     set({ darkEmailBodies: Boolean(value) });
     schedulePrefSave({ darkEmailBodies: Boolean(value) });
+  },
+
+  // Save drafts while writing: on a pause, about every 30s of steady typing, and when the tab is hidden
+  // (ComposeModal). On by default. Off, a draft is saved only when the user asks: Save draft,
+  // saving on close, or starting another message while this one is open (#810).
+  autosaveDrafts: localStorage.getItem('mailflow_autosave_drafts') !== 'false',
+  setAutosaveDrafts: (value) => {
+    localStorage.setItem('mailflow_autosave_drafts', String(Boolean(value)));
+    set({ autosaveDrafts: Boolean(value) });
+    schedulePrefSave({ autosaveDrafts: Boolean(value) });
   },
 
   markReadBehavior: localStorage.getItem('mailflow_mark_read_behavior') || 'immediate',
@@ -1599,6 +1654,10 @@ export const useStore = create((set, get) => ({
       if (typeof prefs.darkEmailBodies === 'boolean') {
         localStorage.setItem('mailflow_dark_email_bodies', String(prefs.darkEmailBodies));
         set({ darkEmailBodies: prefs.darkEmailBodies });
+      }
+      if (typeof prefs.autosaveDrafts === 'boolean') {
+        localStorage.setItem('mailflow_autosave_drafts', String(prefs.autosaveDrafts));
+        set({ autosaveDrafts: prefs.autosaveDrafts });
       }
       if (['next', 'previous', 'list'].includes(prefs.afterRemove)) {
         localStorage.setItem('mailflow_after_remove', prefs.afterRemove);

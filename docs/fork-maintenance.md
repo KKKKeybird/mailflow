@@ -3,7 +3,7 @@
 ## Ownership and baseline
 
 Repository: `KKKKeybird/mailflow`; maintained branch: `main`; upstream: `maathimself/mailflow`.
-Current upstream baseline: `v4.5.1`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
+Current upstream baseline: `v4.5.2`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
 
 ## Sync policy
 
@@ -162,3 +162,9 @@ Keep migrations `0078_notification_webhooks`, `0079_tags`, `0080_message_search`
 Merged v4.5.1 with ancestry preserved. Direct Gmail uses a pool of two and Zoho uses a pool of one. The upstream one-off login for nested work holding a full pool coexists with the fork's foreground queue priority. Proxied Gmail staleness probes still lease an idle connection atomically and skip a busy or empty pool. Proxy folder-status work still releases its lease between folders.
 
 Web Push prompts open tabs to check the WebSocket, and folder drops restrict moves to the target account. No migrations were added or renamed. The endpoint benchmark and CI use v4.5.1.
+
+## Integration: v4.5.2 (2026-12-01)
+
+Merged v4.5.2 with ancestry preserved. Draft autosave preferences coexist with the fork's sender grouping, aliases and labels. Conversation rows deduplicate within their list and retain the original listed representative on Undo. Sender groups keep their own row identity, scoped caches and Undo location. Both inbox and sender detail follow the shared Undo bar placement.
+
+Includes the upstream mailbox count and draft fixes. No migration files changed. The real list benchmark and CI use v4.5.2.
