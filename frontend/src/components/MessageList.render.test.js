@@ -116,7 +116,7 @@ let container, root;
 
 // Mount fresh for each scenario. MessageList refetches on mount and overwrites anything seeded
 // in the store, so the fixture is served through fetch rather than set as state.
-async function mount({ rows, threadedView, folder = 'INBOX', accountId = 'acct-1', accounts = [ACCOUNT] }) {
+async function mount({ rows, threadedView, folder = 'INBOX', accountId = 'acct-1', accounts = [ACCOUNT], markReadBehavior = 'manual' }) {
   SERVED = rows;
   if (root) await React.act(async () => root.unmount());
   container = dom.window.document.getElementById('root');
@@ -124,7 +124,7 @@ async function mount({ rows, threadedView, folder = 'INBOX', accountId = 'acct-1
     accounts, accountsReady: true,
     selectedAccountId: accountId, selectedFolder: folder,
     messages: rows, messagesTotal: rows.length, hasMoreMessages: false, loadingMessages: false,
-    searchQuery: '', threadedView, groupedSenders: rows.filter(m=>m.sender_group).map(m=>m.sender_group), senderGroupMappings: {}, senderGroupLabels: {}, senderViewState: {}, threadMessages: {}, senderListGroup: null, selectedMessageId: null, selectedListRowKey: null, markReadBehavior: 'manual', notifications: [],
+    searchQuery: '', threadedView, groupedSenders: rows.filter(m=>m.sender_group).map(m=>m.sender_group), senderGroupMappings: {}, senderGroupLabels: {}, senderViewState: {}, threadMessages: {}, senderListGroup: null, selectedMessageId: null, selectedListRowKey: null, markReadBehavior, notifications: [],
     folders: { 'acct-1': [{ path: 'INBOX', name: 'INBOX' }, { path: 'Archive', name: 'Archive' }, { path: 'Drafts', name: 'Drafts', special_use: '\\Drafts' }] },
   });
   await React.act(async () => {
@@ -2299,7 +2299,7 @@ describe('MessageList — opening a conversation reads all of it', () => {
   const at = hoursAgo => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
   const openConversation = async (row, thread) => {
     ROUTES[`/mail/thread?id=${row.thread_id}&folder=INBOX`] = [200, { messages: thread.map(m => ({ ...m, is_draft: false })) }];
-    await mount({ rows: [row], threadedView: true });
+    await mount({ rows: [row], threadedView: true, markReadBehavior: 'immediate' });
     CALLS = [];
     await React.act(async () => {
       container.querySelector(`[data-msgid="${row.id}"] [draggable]`)
