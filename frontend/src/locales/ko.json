@@ -380,6 +380,8 @@
       "info": "이 메일링 리스트의 구독을 취소할 수 있습니다.",
       "button": "구독 취소",
       "done": "구독 취소가 완료되었습니다.",
+      "manual": "구독 취소 페이지를 열었습니다. 그곳에서 확인해 주세요.",
+      "manualMailto": "메일 앱에서 구독 취소 메시지를 열었습니다. 보내면 완료됩니다.",
       "moveToTrash": "휴지통으로 이동",
       "error": "구독 취소에 실패했습니다."
     },
@@ -741,7 +743,8 @@
       "themes": "테마 열기",
       "inbox": "받은편지함으로 이동",
       "switchTheme": "{{theme}} 테마로 전환",
-      "accountInbox": "{{name}} — 받은 편지함"
+      "accountInbox": "{{name}} — 받은 편지함",
+      "goToFolder": "{{folder}}(으)로 이동"
     },
     "hint": {
       "select": "선택",
@@ -749,7 +752,7 @@
       "navigate": "이동"
     },
     "noResults": "작업을 찾을 수 없습니다.",
-    "placeholder": "작업 검색…"
+    "placeholder": "작업 및 폴더 검색…"
   },
   "shortcuts": {
     "title": "키보드 단축키",
@@ -1307,6 +1310,9 @@
       "defaultMailAppError": "브라우저가 요청을 차단했습니다.",
       "markReadDelaySeconds": "{{count}}초",
       "markReadDelaySeconds_other": "{{count}}초",
+      "undoSend": "보내기 취소",
+      "undoSendDesc": "보낸 메시지를 취소할 수 있는 시간. 끄면 바로 전송됩니다.",
+      "undoSendOff": "끔",
       "hoverQuickActionsMode": "호버 시 빠른 작업",
       "previewOn": "켬",
       "previewOff": "끔",
@@ -1359,7 +1365,15 @@
       "permissionDenied": "알림 권한이 거부되었습니다. 브라우저나 시스템 설정에서 활성화해 주세요.",
       "notSupported": "이 브라우저에서는 푸시 알림이 지원되지 않습니다.",
       "iosHint": "iOS에서 푸시 알림을 받으려면 먼저 홈 화면에 MailFlow를 추가하세요. 공유 버튼을 탭한 다음 '홈 화면에 추가'를 탭하세요.",
-      "notConfigured": "이 서버에는 푸시 알림이 구성되어 있지 않습니다. VAPID 키를 .env 파일에 추가하여 활성화하세요."
+      "notConfigured": "이 서버에는 푸시 알림이 구성되어 있지 않습니다. VAPID 키를 .env 파일에 추가하여 활성화하세요.",
+      "failed": {
+        "permission": "알림이 허용되지 않았습니다. 활성화를 다시 누르고 허용을 선택하거나, 브라우저 설정에서 이 사이트의 알림을 허용하세요.",
+        "brave": "Brave는 기본적으로 푸시 알림을 꺼 둡니다. brave://settings/privacy를 열고 푸시 메시지에 Google 서비스 사용을 켠 다음, Brave를 다시 시작하고 활성화를 다시 누르세요.",
+        "timeout": "브라우저의 푸시 서비스가 30초 안에 응답하지 않았습니다. VPN, 방화벽 또는 개인정보 보호 확장 프로그램이 차단하고 있을 수 있습니다.",
+        "service": "브라우저의 푸시 서비스가 구독을 거부했습니다({{detail}}). VPN, 방화벽 또는 개인정보 보호 확장 프로그램이 차단하고 있을 수 있으며, 브라우저를 다시 시작하면 해결될 수도 있습니다.",
+        "server": "MailFlow에서 구독을 설정하지 못했습니다({{detail}}). 잠시 후 다시 시도하세요.",
+        "other": "푸시 알림을 켜지 못했습니다({{detail}})."
+      }
     },
     "security": {
       "title": "보안",
@@ -1462,7 +1476,27 @@
       "mfaDeviceTrustDesc": "2단계 인증을 다시 요구하기 전까지 인증된 기기를 신뢰할 기간입니다. MFA가 활성화된 경우에만 적용됩니다.",
       "mfaDeviceTrustTitle": "기기 신뢰 기간",
       "recoveryEmailDesc": "비밀번호 재설정 링크와, 2단계 인증이 필수이고 인증 앱이 없을 때의 로그인 코드가 이 주소로 전송됩니다. 코드는 인증 앱을 대신하지 않습니다. 인증 앱을 잃어버린 경우 관리자가 끌 수 있습니다.",
-      "mfaSsoLockedNotice": "비밀번호 로그인이 비활성화된 경우 MFA 적용이 적용되지 않습니다. 사용자는 자체 MFA 요구 사항을 관리하는 SSO를 통해 인증합니다."
+      "mfaSsoLockedNotice": "비밀번호 로그인이 비활성화된 경우 MFA 적용이 적용되지 않습니다. 사용자는 자체 MFA 요구 사항을 관리하는 SSO를 통해 인증합니다.",
+      "password": {
+        "title": "비밀번호",
+        "description": "비밀번호를 변경하면 다른 모든 곳에서 로그아웃됩니다. API 토큰과 연결된 SSO 제공자는 계속 작동하므로, 다른 사람이 비밀번호를 알고 있다고 생각되면 제거하세요.",
+        "ssoOnly": "SSO로 로그인하므로 변경할 MailFlow 비밀번호가 없습니다.",
+        "current": "현재 비밀번호",
+        "new": "새 비밀번호",
+        "confirm": "새 비밀번호 확인",
+        "save": "비밀번호 변경",
+        "saving": "변경 중…",
+        "changed": "비밀번호가 변경되었습니다. 다른 세션은 로그아웃되었습니다.",
+        "tooShort": "새 비밀번호는 8자 이상이어야 합니다.",
+        "tooLong": "새 비밀번호가 너무 깁니다(최대 72바이트).",
+        "mismatch": "새 비밀번호가 일치하지 않습니다.",
+        "wrongCurrent": "현재 비밀번호가 올바르지 않습니다.",
+        "tooMany": "시도 횟수가 너무 많습니다. 몇 분 후 다시 시도하세요.",
+        "failed": "비밀번호를 변경할 수 없습니다."
+      },
+      "eventAdminUserCreate": "사용자 추가됨",
+      "eventPasswordChanged": "비밀번호 변경됨",
+      "eventPasswordChangeFail": "비밀번호 변경 실패"
     },
     "apiTokens": {
       "title": "API 토큰",
@@ -1604,7 +1638,14 @@
       "inviteExpired": "만료됨 {{date}}",
       "deleteConfirmBody": "이 사용자 계정은 영구적으로 삭제됩니다. 이 작업은 취소할 수 없습니다.",
       "inviteUsedBy": "{{username}} 님이 {{date}}에 사용함",
-      "disable2faConfirmBody": "이렇게 하면 인증자 앱 요구 사항이 제거됩니다. 사용자가 직접 다시 활성화할 수 있습니다. 해당 사용자의 API 토큰도 삭제됩니다."
+      "disable2faConfirmBody": "이렇게 하면 인증자 앱 요구 사항이 제거됩니다. 사용자가 직접 다시 활성화할 수 있습니다. 해당 사용자의 API 토큰도 삭제됩니다.",
+      "addUserTitle": "사용자 추가",
+      "addUserDescription": "초대 없이 사용자 이름과 비밀번호로 계정을 만듭니다. 비밀번호는 설정 > 보안에서 변경할 수 있습니다.",
+      "addUserUsername": "사용자 이름",
+      "addUserPassword": "비밀번호(8자 이상)",
+      "addUserButton": "사용자 추가",
+      "addUserSaving": "추가 중…",
+      "addUserDone": "{{username}} 사용자를 추가했습니다. 지금 로그인할 수 있습니다."
     },
     "ai": {
       "title": "AI 어시스턴트",
@@ -2007,6 +2048,10 @@
       "empty": "이 빌드에서는 플러그인을 사용할 수 없습니다.",
       "description": "계정에 대한 선택적 기능을 켜거나 끄십시오. 플러그인을 활성화하면 자체 설정과 인터페이스가 추가됩니다.",
       "configureIn": "{{location}}에서 옵션 구성"
+    },
+    "adminOnly": {
+      "badge": "관리자",
+      "hint": "관리자만 볼 수 있습니다. 이 서버의 모든 사용자에게 적용됩니다."
     }
   },
   "blockList": {
