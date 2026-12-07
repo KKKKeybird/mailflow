@@ -5794,6 +5794,8 @@ describe('yahoo session budget (#474)', () => {
     const broken = { usable: false };
     pools.set('acct2', { clients: [broken], inUse: new Set(), waiters: [], pending: 0 });
     expect(hasIdlePooledClient(pools, 'acct2')).toBe(false);      // dead transport is not idle
+    pools.set('acct3', { clients: [{ usable: true, socket: { destroyed: true } }], inUse: new Set() });
+    expect(hasIdlePooledClient(pools, 'acct3')).toBe(false);
   });
 });
 

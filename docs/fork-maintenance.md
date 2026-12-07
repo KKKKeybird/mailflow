@@ -3,7 +3,7 @@
 ## Ownership and baseline
 
 Repository: `KKKKeybird/mailflow`; maintained branch: `main`; upstream: `maathimself/mailflow`.
-Current upstream baseline: `v4.5.2`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
+Current upstream baseline: `v4.5.3`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
 
 ## Sync policy
 
@@ -168,3 +168,9 @@ Web Push prompts open tabs to check the WebSocket, and folder drops restrict mov
 Merged v4.5.2 with ancestry preserved. Draft autosave preferences coexist with the fork's sender grouping, aliases and labels. Conversation rows deduplicate within their list and retain the original listed representative on Undo. Sender groups keep their own row identity, scoped caches and Undo location. Both inbox and sender detail follow the shared Undo bar placement.
 
 Includes the upstream mailbox count and draft fixes. No migration files changed. The real list benchmark and CI use v4.5.2.
+
+## Integration: v4.5.3 (2026-12-07)
+
+Merged v4.5.3 with ancestry preserved. IMAP pool acquisition prunes dead idle clients before an idle-only Gmail probe can borrow one. The probe still skips pool growth and queueing. The upstream namespace repair and provider limits coexist with proxy target DNS and TLS validation.
+
+The Undo Send preference has its own SQL parameter alongside the fork's grouping preferences. Ordinary moves use upstream's folder-scoped removal guards. Spam moves retain the fork's account-and-folder-scoped guard until the server answers, and sender members keep their action metadata. Includes upstream unread-search, unsubscribe and account settings changes. No migration files changed. The real list benchmark and CI use v4.5.3.

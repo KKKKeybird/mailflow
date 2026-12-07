@@ -390,6 +390,8 @@
       "button": "Se désabonner",
       "done": "Désabonnement réussi.",
       "error": "Échec du désabonnement.",
+      "manual": "Page de désinscription ouverte. Veuillez confirmer là-bas.",
+      "manualMailto": "Votre application de messagerie a ouvert un message de désinscription. Envoyez-le pour terminer.",
       "moveToTrash": "Déplacer vers la corbeille"
     },
     "aiClassify": {
@@ -735,7 +737,7 @@
       "error": "Impossible d’étiqueter le message",
       "placeholder": "Copier ou étiqueter le message sélectionné…"
     },
-    "placeholder": "Rechercher des actions…",
+    "placeholder": "Rechercher des actions et des dossiers…",
     "noResults": "Aucune action trouvée",
     "hint": {
       "navigate": "naviguer",
@@ -748,7 +750,8 @@
       "settings": "Ouvrir les paramètres",
       "themes": "Ouvrir les thèmes",
       "switchTheme": "Passer au thème {{theme}}",
-      "accountInbox": "{{name}} — Boîte de réception"
+      "accountInbox": "{{name}} — Boîte de réception",
+      "goToFolder": "Aller à {{folder}}"
     }
   },
   "shortcuts": {
@@ -1307,6 +1310,9 @@
       "markReadDelayLabel": "Délai",
       "markReadDelaySeconds": "{{count}} seconde",
       "markReadDelaySeconds_other": "{{count}} secondes",
+      "undoSend": "Annuler l’envoi",
+      "undoSendDesc": "Pendant combien de temps un message envoyé peut être annulé. Désactivé l’envoie immédiatement.",
+      "undoSendOff": "Désactivé",
       "hoverQuickActionsMode": "Actions rapides au survol",
       "hoverQuickActionsOff": "Désactivé",
       "hoverQuickActionsOffDesc": "Garder les actions rapides masquées jusqu'à l'utilisation du menu contextuel ou des raccourcis.",
@@ -1359,7 +1365,15 @@
       "notSupported": "Les notifications push ne sont pas prises en charge par ce navigateur.",
       "iosHint": "Pour recevoir des notifications push sur iOS, ajoutez d'abord MailFlow à votre écran d'accueil : appuyez sur le bouton Partager, puis sur « Ajouter à l'écran d'accueil ».",
       "notConfigured": "Les notifications push ne sont pas configurées sur ce serveur. Ajoutez des clés VAPID au fichier .env pour les activer.",
-      "loading": "En cours…"
+      "loading": "En cours…",
+      "failed": {
+        "permission": "Les notifications n'ont pas été autorisées. Cliquez de nouveau sur Activer et choisissez Autoriser, ou autorisez les notifications pour ce site dans les paramètres du navigateur.",
+        "brave": "Brave désactive les notifications push par défaut. Ouvrez brave://settings/privacy, activez l'utilisation des services Google pour la messagerie push, redémarrez Brave, puis cliquez de nouveau sur Activer.",
+        "timeout": "Le service push du navigateur n'a pas répondu en 30 secondes. Un VPN, un pare-feu ou une extension de confidentialité le bloque peut-être.",
+        "service": "Le service push du navigateur a refusé l'abonnement ({{detail}}). Un VPN, un pare-feu ou une extension de confidentialité le bloque peut-être. Redémarrer le navigateur peut aussi aider.",
+        "server": "MailFlow n'a pas pu configurer l'abonnement ({{detail}}). Réessayez dans un instant.",
+        "other": "Impossible d'activer les notifications push ({{detail}})."
+      }
     },
     "security": {
       "title": "Sécurité",
@@ -1462,7 +1476,27 @@
       "recoveryConfirmPassword": "Confirmez la modification avec votre mot de passe",
       "recoveryConfirmTotp": "Confirmez la modification avec votre code à deux facteurs actuel",
       "recoveryConfirmOidc": "Confirmez d’abord la modification par l’authentification unique. Le bouton vous envoie chez le fournisseur pour vous reconnecter, puis ici pour enregistrer.",
-      "recoveryLoadFailed": "Votre e-mail de récupération n’a pas pu être chargé. Rechargez la page pour le modifier."
+      "recoveryLoadFailed": "Votre e-mail de récupération n’a pas pu être chargé. Rechargez la page pour le modifier.",
+      "password": {
+        "title": "Mot de passe",
+        "description": "Changer votre mot de passe vous déconnecte partout ailleurs. Les jetons d'API et les fournisseurs d'authentification unique liés restent actifs : supprimez-les si vous pensez que quelqu'un d'autre connaît votre mot de passe.",
+        "ssoOnly": "Vous vous connectez par authentification unique : il n'y a pas de mot de passe MailFlow à changer.",
+        "current": "Mot de passe actuel",
+        "new": "Nouveau mot de passe",
+        "confirm": "Confirmer le nouveau mot de passe",
+        "save": "Changer le mot de passe",
+        "saving": "Modification…",
+        "changed": "Mot de passe changé. Vos autres sessions ont été déconnectées.",
+        "tooShort": "Le nouveau mot de passe doit contenir au moins 8 caractères.",
+        "tooLong": "Le nouveau mot de passe est trop long (72 octets au maximum).",
+        "mismatch": "Les nouveaux mots de passe ne correspondent pas.",
+        "wrongCurrent": "Le mot de passe actuel est incorrect.",
+        "tooMany": "Trop de tentatives. Réessayez dans quelques minutes.",
+        "failed": "Le mot de passe n'a pas pu être changé."
+      },
+      "eventAdminUserCreate": "Utilisateur ajouté",
+      "eventPasswordChanged": "Mot de passe changé",
+      "eventPasswordChangeFail": "Échec du changement de mot de passe"
     },
     "apiTokens": {
       "title": "Jetons d'API",
@@ -1604,7 +1638,14 @@
       "usernameTaken": "Ce nom d’utilisateur est déjà pris.",
       "invalidEmail": "Cette adresse e-mail n’est pas valide.",
       "saveFailed": "Enregistrement impossible : {{message}}",
-      "passwordNotSet": "Les autres modifications ont été enregistrées, mais le mot de passe n’a pas été défini : {{message}}"
+      "passwordNotSet": "Les autres modifications ont été enregistrées, mais le mot de passe n’a pas été défini : {{message}}",
+      "addUserTitle": "Ajouter un utilisateur",
+      "addUserDescription": "Créer un compte avec un nom d'utilisateur et un mot de passe, sans invitation. Le mot de passe peut être changé dans Paramètres > Sécurité.",
+      "addUserUsername": "Nom d'utilisateur",
+      "addUserPassword": "Mot de passe (8 caractères minimum)",
+      "addUserButton": "Ajouter",
+      "addUserSaving": "Ajout…",
+      "addUserDone": "{{username}} ajouté. La connexion est possible dès maintenant."
     },
     "ai": {
       "title": "Assistant IA",
@@ -2007,6 +2048,10 @@
       "empty": "Aucune extension n'est disponible dans cette version.",
       "error": "Impossible de mettre à jour l'extension. Veuillez réessayer.",
       "configureIn": "Configurer les options dans {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Seuls les administrateurs voient ceci. Le réglage s'applique à tous les utilisateurs de ce serveur."
     }
   },
   "blockList": {

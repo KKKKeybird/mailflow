@@ -390,6 +390,8 @@
       "button": "Annulla iscrizione",
       "done": "Iscrizione annullata con successo.",
       "error": "Annullamento iscrizione fallito.",
+      "manual": "Pagina di annullamento iscrizione aperta. Conferma lì.",
+      "manualMailto": "La tua app di posta ha aperto un messaggio di annullamento iscrizione. Invialo per completare.",
       "moveToTrash": "Sposta nel cestino"
     },
     "aiClassify": {
@@ -735,7 +737,7 @@
       "error": "Impossibile etichettare il messaggio",
       "placeholder": "Copia o etichetta il messaggio selezionato…"
     },
-    "placeholder": "Cerca azioni…",
+    "placeholder": "Cerca azioni e cartelle…",
     "noResults": "Nessuna azione trovata",
     "hint": {
       "navigate": "naviga",
@@ -748,7 +750,8 @@
       "settings": "Apri Impostazioni",
       "themes": "Apri Temi",
       "switchTheme": "Passa al tema {{theme}}",
-      "accountInbox": "{{name}} — Posta in arrivo"
+      "accountInbox": "{{name}} — Posta in arrivo",
+      "goToFolder": "Vai a {{folder}}"
     }
   },
   "shortcuts": {
@@ -1307,6 +1310,9 @@
       "markReadDelayLabel": "Ritardo",
       "markReadDelaySeconds": "{{count}} secondo",
       "markReadDelaySeconds_other": "{{count}} secondi",
+      "undoSend": "Annulla invio",
+      "undoSendDesc": "Per quanto tempo si può annullare un messaggio inviato. Disattivato lo invia subito.",
+      "undoSendOff": "Disattivato",
       "hoverQuickActionsMode": "Azioni rapide al passaggio del mouse",
       "hoverQuickActionsOff": "Disattivato",
       "hoverQuickActionsOffDesc": "Mantieni le azioni rapide nascoste fino all'uso del menu contestuale o delle scorciatoie.",
@@ -1359,7 +1365,15 @@
       "notSupported": "Le notifiche push non sono supportate in questo browser.",
       "iosHint": "Per ricevere notifiche push su iOS, aggiungi prima MailFlow alla schermata Home: tocca il pulsante Condividi, quindi \"Aggiungi alla schermata Home\".",
       "notConfigured": "Le notifiche push non sono configurate su questo server. Aggiungi le chiavi VAPID al file .env per abilitarle.",
-      "loading": "In corso…"
+      "loading": "In corso…",
+      "failed": {
+        "permission": "Le notifiche non sono state consentite. Premi di nuovo Abilita e scegli Consenti, oppure consenti le notifiche per questo sito nelle impostazioni del browser.",
+        "brave": "Brave disattiva le notifiche push per impostazione predefinita. Apri brave://settings/privacy, attiva l'uso dei servizi Google per la messaggistica push, riavvia Brave e premi di nuovo Abilita.",
+        "timeout": "Il servizio push del browser non ha risposto entro 30 secondi. Potrebbe essere bloccato da una VPN, un firewall o un'estensione per la privacy.",
+        "service": "Il servizio push del browser ha rifiutato l'iscrizione ({{detail}}). Potrebbe essere bloccato da una VPN, un firewall o un'estensione per la privacy. Anche riavviare il browser può aiutare.",
+        "server": "MailFlow non è riuscito a configurare l'iscrizione ({{detail}}). Riprova tra poco.",
+        "other": "Impossibile abilitare le notifiche push ({{detail}})."
+      }
     },
     "security": {
       "title": "Sicurezza",
@@ -1462,7 +1476,27 @@
       "recoveryConfirmPassword": "Conferma la modifica con la tua password",
       "recoveryConfirmTotp": "Conferma la modifica con il tuo codice a due fattori attuale",
       "recoveryConfirmOidc": "Conferma prima la modifica con il Single Sign-On. Il pulsante ti porta al provider per accedere di nuovo, poi di nuovo qui per salvare.",
-      "recoveryLoadFailed": "Non è stato possibile caricare la tua email di recupero. Ricarica la pagina per modificarla."
+      "recoveryLoadFailed": "Non è stato possibile caricare la tua email di recupero. Ricarica la pagina per modificarla.",
+      "password": {
+        "title": "Password",
+        "description": "Cambiare la password ti disconnette ovunque altrove. I token API e i provider di accesso unico collegati continuano a funzionare: rimuovili se pensi che qualcun altro conosca la tua password.",
+        "ssoOnly": "Accedi con l'accesso unico (SSO), quindi non c'è una password di MailFlow da cambiare.",
+        "current": "Password attuale",
+        "new": "Nuova password",
+        "confirm": "Conferma la nuova password",
+        "save": "Cambia password",
+        "saving": "Modifica in corso…",
+        "changed": "Password cambiata. Le tue altre sessioni sono state disconnesse.",
+        "tooShort": "La nuova password deve avere almeno 8 caratteri.",
+        "tooLong": "La nuova password è troppo lunga (al massimo 72 byte).",
+        "mismatch": "Le nuove password non coincidono.",
+        "wrongCurrent": "La password attuale non è corretta.",
+        "tooMany": "Troppi tentativi. Riprova tra qualche minuto.",
+        "failed": "Impossibile cambiare la password."
+      },
+      "eventAdminUserCreate": "Utente aggiunto",
+      "eventPasswordChanged": "Password cambiata",
+      "eventPasswordChangeFail": "Cambio password non riuscito"
     },
     "apiTokens": {
       "title": "Token API",
@@ -1604,7 +1638,14 @@
       "usernameTaken": "Questo nome utente è già in uso.",
       "invalidEmail": "Questo indirizzo email non è valido.",
       "saveFailed": "Impossibile salvare: {{message}}",
-      "passwordNotSet": "Le altre modifiche sono state salvate, ma la password non è stata impostata: {{message}}"
+      "passwordNotSet": "Le altre modifiche sono state salvate, ma la password non è stata impostata: {{message}}",
+      "addUserTitle": "Aggiungi un utente",
+      "addUserDescription": "Crea un account con nome utente e password, senza invito. La password si può cambiare in Impostazioni > Sicurezza.",
+      "addUserUsername": "Nome utente",
+      "addUserPassword": "Password (almeno 8 caratteri)",
+      "addUserButton": "Aggiungi utente",
+      "addUserSaving": "Aggiunta in corso…",
+      "addUserDone": "{{username}} aggiunto. Può accedere da subito."
     },
     "ai": {
       "title": "Assistente IA",
@@ -2007,6 +2048,10 @@
       "empty": "Nessun plugin disponibile in questa versione.",
       "error": "Impossibile aggiornare il plugin. Riprova.",
       "configureIn": "Configura le opzioni in {{location}}"
+    },
+    "adminOnly": {
+      "badge": "Admin",
+      "hint": "Lo vedono solo gli amministratori. Vale per tutti su questo server."
     }
   },
   "blockList": {

@@ -2329,15 +2329,19 @@ export async function gatherSnoozeConversation(msg) {
   return [self, ...rest];
 }
 
-// When a snooze ends: a valid date in the future, within 30 days.
-export function parseSnoozeUntil(until) {
+// The furthest ahead a snooze may end: a year, as for Send later. It was 30 days, which turned
+// away snoozes for a renewal or an event months out (#852). The cap only catches a mistyped year.
+export const SNOOZE_MAX_DAYS = 366;
+
+// When a snooze ends: a valid date in the future, within SNOOZE_MAX_DAYS.
+export function parseSnoozeUntil(until, now = new Date()) {
   if (!until) return { error: 'until is required' };
   const date = new Date(until);
   if (isNaN(date.getTime())) return { error: 'until must be a valid ISO date' };
-  if (date <= new Date()) return { error: 'until must be in the future' };
-  const maxDate = new Date();
-  maxDate.setDate(maxDate.getDate() + 30);
-  if (date > maxDate) return { error: 'until must be within 30 days' };
+  if (date <= now) return { error: 'until must be in the future' };
+  if (date.getTime() > now.getTime() + SNOOZE_MAX_DAYS * 86_400_000) {
+    return { error: `until must be within ${SNOOZE_MAX_DAYS} days` };
+  }
   return { date };
 }
 
@@ -2969,9 +2973,10 @@ router.post('/messages/:id/unsubscribe', async (req, res) => {
     }
   }
 
-  // Return parsed options for the frontend to handle.
-  // Mark unsubscribed_at optimistically — the user has been given the mechanism to complete it.
-  await query('UPDATE messages SET unsubscribed_at = NOW() WHERE id = $1', [id]);
+  // Nothing was sent by the server. The frontend opens the URL or mailto and the user
+  // completes the unsubscribe there, so unsubscribed_at stays unset: it is only set once a
+  // one-click POST succeeded.
+  if (!httpsUrl && !mailtoUrl) return res.status(400).json({ error: 'No usable unsubscribe option' });
   res.json({
     ok: true,
     type: httpsUrl ? 'url' : 'mailto',
