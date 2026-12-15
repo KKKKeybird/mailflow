@@ -48,3 +48,14 @@ test('a response from the previous user cannot replace the new user counters', a
   assert.equal(f.folders.length, 0);
   assert.equal(f.calls.length, 0);
 });
+
+test('mark-all-read in a role view only touches the mapped folders of included accounts', async () => {
+  const f = fixture();
+  f.state.roleViewFolders = [
+    { accountId: 'a', path: '[Gmail]/Sent Mail' },
+    { accountId: 'hidden', path: 'Sent' },
+  ];
+  await markFolderScopeRead({ ...f, accountId: null, folder: 'role:sent' });
+  assert.deepEqual(f.calls, [['a', '[Gmail]/Sent Mail'], 'refresh']);
+  assert.equal(f.folders.length, 1);
+});

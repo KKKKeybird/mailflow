@@ -7,6 +7,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const archiver = require('archiver');
 import { query } from '../services/db.js';
+import { inboxUnreadTotal, stillNewMessages } from '../services/notificationReconcile.js';
 import { requireAuth } from '../middleware/auth.js';
 import { imapManager } from '../index.js';
 import { extractImapError } from '../services/imapError.js';
@@ -207,7 +208,7 @@ router.get('/messages', async (req, res) => {
   const VALID_CATEGORIES = new Set(['primary', 'newsletter', 'promotion', 'automated', 'social']);
   const safeCategory = VALID_CATEGORIES.has(category) ? category : undefined;
 
-  const { messages, total, threaded: isThreaded, resolvedAccountId } = await listMessages({
+  const { messages, total, threaded: isThreaded, resolvedAccountId, roleFolders } = await listMessages({
     userId: req.session.userId,
     accountId,
     folder,
@@ -237,7 +238,7 @@ router.get('/messages', async (req, res) => {
     if (ghosts > 0) recordSyncSignal('ghost_rows_served', { accountId: resolvedAccountId, magnitude: ghosts });
   }
 
-  res.json({ messages, total, ...(isThreaded ? { threaded: true } : {}) });
+  res.json({ messages, total, ...(isThreaded ? { threaded: true } : {}), ...(roleFolders ? { roleFolders } : {}) });
 });
 
 router.get('/messages/:id', async (req, res) => {
@@ -2085,6 +2086,21 @@ router.post('/messages/:id/copy', async (req, res) => {
 });
 
 // Bulk archive — moves messages to the archive folder for each account
+// For the service worker: which messages a notification announced are still new, and the badge's
+// count, so it can close or rewrite a notification whose mail was dealt with (#865).
+router.post('/messages/still-new', async (req, res) => {
+  try {
+    const [messages, unreadCount] = await Promise.all([
+      stillNewMessages(req.session.userId, req.body?.messages),
+      inboxUnreadTotal(req.session.userId),
+    ]);
+    res.json({ messages, unreadCount });
+  } catch (err) {
+    console.error('still-new lookup failed:', err.message);
+    res.status(500).json({ error: 'Could not check the notified messages' });
+  }
+});
+
 router.post('/messages/bulk-archive', async (req, res) => {
   const { ids } = req.body;
   if (!Array.isArray(ids) || ids.length === 0) {

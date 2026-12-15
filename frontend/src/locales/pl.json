@@ -324,6 +324,8 @@
       "armed": "{{label}} — kliknij ponownie, aby mimo to pobrać"
     },
     "downloadAll": "Pobierz wszystko",
+    "attachmentsShowAll": "Pokaż wszystkie ({{count}})",
+    "attachmentsShowLess": "Pokaż mniej",
     "reply": "Odpowiedz",
     "replyAll": "Odpowiedz wszystkim",
     "replyOptions": "Opcje odpowiedzi",
@@ -630,10 +632,17 @@
     "signOut": "Wyloguj się",
     "signingOut": "Wylogowywanie…",
     "pinPlaceholder": "wpisz PIN",
-    "wrongPin": "Nieprawidłowy PIN"
+    "wrongPin": "Nieprawidłowy PIN",
+    "composeLostTitle": "Nie udało się przywrócić wiadomości",
+    "composeLostBody": "Nie udało się ponownie wczytać wiadomości, którą pisałeś, gdy MailFlow się zablokował. Ostatnia zapisana kopia jest w Wersjach roboczych.",
+    "unlockRetry": "Nie udało się połączyć z MailFlow. Sprawdź połączenie i spróbuj ponownie."
   },
   "sidebar": {
     "allInboxes": "Wszystkie skrzynki odbiorcze",
+    "allSent": "Wszystkie wysłane",
+    "allDrafts": "Wszystkie wersje robocze",
+    "allArchive": "Całe archiwum",
+    "unifiedViews": "Pokaż skrzynki odbiorcze, wysłane, wersje robocze lub archiwum wszystkich kont",
     "compose": "Napisz",
     "toggleSidebar": "Przełącz pasek boczny",
     "newFolder": "Nowy folder",
@@ -694,6 +703,7 @@
   },
   "contextMenu": {
     "find": "Znajdź",
+    "findAllBy": "Znajdź wszystkie wiadomości według",
     "open": "Otwórz",
     "openInNewWindow": "Otwórz w nowym oknie",
     "markRead": "Oznacz jako przeczytane",
@@ -858,6 +868,14 @@
       "delete": {
         "label": "Usuń",
         "description": "Usuń wiadomość / zaznaczenie"
+      },
+      "markSpam": {
+        "label": "Oznacz jako spam",
+        "description": "Oznacz wiadomość / zaznaczenie jako spam"
+      },
+      "moveToFolder": {
+        "label": "Przenieś",
+        "description": "Przenieś wiadomość / zaznaczenie do folderu"
       },
       "toggleStar": {
         "label": "Oznacz gwiazdką",
@@ -1139,6 +1157,9 @@
       "unifiedInboxSection": "Ujednolicona skrzynka odbiorcza",
       "unifiedInboxEnabled": "Uwzględnij w ujednoliconej skrzynce odbiorczej",
       "unifiedInboxEnabledDesc": "Pokazuj wiadomości z tego konta w widoku „Wszystkie skrzynki”, ujednoliconym wyszukiwaniu i licznikach kategorii.",
+      "notificationsSection": "Powiadomienia",
+      "notificationsEnabled": "Powiadomienia o nowej poczcie",
+      "notificationsEnabledDesc": "Pokazuj powiadomienia push, na pulpicie i w aplikacji o nowej poczcie na tym koncie. Reguła „Powiadom mnie” nadal powiadamia, nawet gdy ta opcja jest wyłączona.",
       "categorizationSection": "Kategoryzowanie poczty",
       "categorizationEnabled": "Włącz kategoryzowanie skrzynki odbiorczej",
       "categorizationEnabledDesc": "Sortuj przychodzące wiadomości do kart kategorii. Domyślnie wyłączone.",
@@ -1277,6 +1298,8 @@
       "swipeReplyDesc": "Otwórz okno odpowiadania",
       "swipeReplyAll": "Odpowiedz wszystkim",
       "swipeReplyAllDesc": "Otwórz okno odpowiadania wszystkim",
+      "swipeSnooze": "Odłóż",
+      "swipeSnoozeDesc": "Wybierz, kiedy wiadomość wróci",
       "swipeDisabled": "Wyłączone",
       "swipeDisabledDesc": "Wyłącz przesuwanie w tym kierunku",
       "syncFrequency": "Częstotliwość synchronizacji poczty",
@@ -1535,7 +1558,9 @@
       "scopeOrganizeDesc": "Oznaczanie jako przeczytane, oznaczanie gwiazdką, archiwizowanie, przenoszenie, odkładanie i ustawianie kategorii. Niczego nie można przenieść do Kosza ani do Spamu.",
       "scopeDraftLabel": "Szkice",
       "scopeDraftDesc": "Zapisywanie nowych szkiców, które sam przejrzysz i wyślesz.",
-      "readLocked": "Porządkowanie i Szkice potrzebują Odczytu, aby znajdować wiadomości, więc Odczyt pozostaje włączony.",
+      "scopeAttachmentsLabel": "Załączniki",
+      "scopeAttachmentsDesc": "Pobieranie plików załączonych do Twojej poczty, pojedynczo, do 50 MB każdy.",
+      "readLocked": "Porządkowanie, Szkice i Załączniki potrzebują Odczytu, aby znajdować wiadomości, więc Odczyt pozostaje włączony.",
       "readWarning": "Odczyt widzi każdą wiadomość w całości, w tym linki do resetowania hasła i kody logowania z innych usług. Dawaj token tylko narzędziom, którym ufasz.",
       "expiryLabel": "Wygasa po",
       "totpLabel": "Potwierdź kodem z aplikacji uwierzytelniającej",
@@ -2686,6 +2711,8 @@
     "secretKept": "Skonfigurowano •••••••• — pozostaw puste, aby zachować",
     "sender": "Wysyłaj nadawcę do punktu docelowego",
     "subject": "Wysyłaj temat do punktu docelowego",
+    "link": "Wyślij link otwierający MailFlow",
+    "linkDesc": "Stuknięcie powiadomienia otwiera wiadomość. Wysyła adres tego MailFlow i identyfikator wiadomości.",
     "testHelp": "Zapisz zmiany przed testem. Testy używają zapisanej konfiguracji i współdzielą limit 10 prób na minutę.",
     "test": "Wyślij powiadomienie testowe",
     "testSent": "Wysłano powiadomienie testowe.",
@@ -2693,5 +2720,9 @@
     "adminEnable": "Zezwól użytkownikom na webhooki powiadomień",
     "origins": "Dozwolone prywatne źródła (jedno w wierszu)",
     "originsHelp": "Wpisz dokładne źródła z protokołem, hostem i portem, bez ścieżki. Publiczne adresy wymagają HTTPS. Dozwolone prywatne cele mogą używać HTTP; adresy pętli zwrotnej, link-local i zarezerwowane pozostają zablokowane."
+  },
+  "downloads": {
+    "saved": "Zapisano w Pobranych",
+    "failed": "Pobieranie nie powiodło się"
   }
 }

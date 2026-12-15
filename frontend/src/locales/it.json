@@ -322,6 +322,8 @@
       "armed": "{{label}} — fai di nuovo clic per scaricare comunque"
     },
     "downloadAll": "Scarica tutto",
+    "attachmentsShowAll": "Mostra tutti ({{count}})",
+    "attachmentsShowLess": "Mostra meno",
     "reply": "Rispondi",
     "replyAll": "Rispondi a tutti",
     "replyOptions": "Opzioni di risposta",
@@ -616,10 +618,17 @@
     "signOut": "Esci",
     "signingOut": "Disconnessione…",
     "pinPlaceholder": "Inserisci il PIN",
-    "wrongPin": "PIN errato"
+    "wrongPin": "PIN errato",
+    "composeLostTitle": "Impossibile ripristinare il messaggio",
+    "composeLostBody": "Il messaggio che stavi scrivendo quando MailFlow si è bloccato non è stato ricaricato. In Bozze trovi l’ultima copia salvata.",
+    "unlockRetry": "Impossibile raggiungere MailFlow. Controlla la connessione e riprova."
   },
   "sidebar": {
     "allInboxes": "Tutte le caselle",
+    "allSent": "Tutta la posta inviata",
+    "allDrafts": "Tutte le bozze",
+    "allArchive": "Tutto l’archivio",
+    "unifiedViews": "Mostra posta in arrivo, inviata, bozze o archivio di tutti gli account",
     "compose": "Scrivi",
     "toggleSidebar": "Attiva/disattiva barra laterale",
     "newFolder": "Nuova cartella",
@@ -678,6 +687,7 @@
   },
   "contextMenu": {
     "find": "Trova",
+    "findAllBy": "Trova tutte le email per",
     "open": "Apri",
     "openInNewWindow": "Apri in una nuova finestra",
     "markRead": "Segna come letto",
@@ -842,6 +852,14 @@
       "delete": {
         "label": "Elimina",
         "description": "Elimina messaggio / selezione"
+      },
+      "markSpam": {
+        "label": "Segnala come Spam",
+        "description": "Segnala messaggio / selezione come spam"
+      },
+      "moveToFolder": {
+        "label": "Sposta",
+        "description": "Sposta messaggio / selezione in una cartella"
       },
       "toggleStar": {
         "label": "Segna con stella",
@@ -1123,6 +1141,9 @@
       "unifiedInboxSection": "Posta in arrivo unificata",
       "unifiedInboxEnabled": "Includi nella posta unificata",
       "unifiedInboxEnabledDesc": "Mostra i messaggi di questo account in Tutte le caselle, nella ricerca unificata e nei conteggi delle categorie.",
+      "notificationsSection": "Notifiche",
+      "notificationsEnabled": "Notifiche di nuova posta",
+      "notificationsEnabledDesc": "Mostra gli avvisi push, desktop e in-app per la nuova posta di questo account. Una regola «Avvisami» continua ad avvisare anche quando è disattivata.",
       "categorizationSection": "Categorizzazione email",
       "categorizationEnabled": "Abilita categorizzazione",
       "categorizationEnabledDesc": "Ordina le email in arrivo in schede di categoria. Disabilitato per impostazione predefinita.",
@@ -1261,6 +1282,8 @@
       "swipeReplyDesc": "Apri il compositore di risposta",
       "swipeReplyAll": "Rispondi a tutti",
       "swipeReplyAllDesc": "Apri il compositore di risposta a tutti",
+      "swipeSnooze": "Posticipa",
+      "swipeSnoozeDesc": "Scegli quando far tornare il messaggio",
       "swipeDisabled": "Disabilitato",
       "swipeDisabledDesc": "Disattiva questa direzione di scorrimento",
       "syncFrequency": "Frequenza di sincronizzazione email",
@@ -1516,7 +1539,9 @@
       "scopeOrganizeDesc": "Segnare come letto, aggiungere stelle, archiviare, spostare, posticipare e impostare categorie. Niente può essere spostato nel Cestino o nella posta indesiderata.",
       "scopeDraftLabel": "Bozze",
       "scopeDraftDesc": "Salvare nuove bozze che rivedi e invii tu.",
-      "readLocked": "Organizzazione e Bozze richiedono Lettura per trovare i messaggi, quindi Lettura resta attiva.",
+      "scopeAttachmentsLabel": "Allegati",
+      "scopeAttachmentsDesc": "Scaricare i file allegati alla tua posta, uno alla volta, fino a 50 MB ciascuno.",
+      "readLocked": "Organizzazione, Bozze e Allegati richiedono Lettura per trovare i messaggi, quindi Lettura resta attiva.",
       "readWarning": "Lettura vede ogni messaggio per intero, compresi i link per reimpostare la password e i codici di accesso di altri servizi. Dai un token solo a strumenti di cui ti fidi.",
       "expiryLabel": "Scade dopo",
       "totpLabel": "Conferma con il codice della tua app di autenticazione",
@@ -2663,6 +2688,8 @@
     "secretKept": "Configurato •••••••• — lascia vuoto per mantenere",
     "sender": "Invia il mittente all’endpoint",
     "subject": "Invia l’oggetto all’endpoint",
+    "link": "Invia un link che apre MailFlow",
+    "linkDesc": "Toccando la notifica si apre il messaggio. Invia l’indirizzo di questo MailFlow e l’ID del messaggio.",
     "testHelp": "Salva le modifiche prima del test. I test usano la configurazione salvata e condividono il limite di 10 tentativi al minuto.",
     "test": "Invia notifica di prova",
     "testSent": "Notifica di prova inviata.",
@@ -2670,5 +2697,9 @@
     "adminEnable": "Consenti webhook di notifica agli utenti",
     "origins": "Origini private consentite (una per riga)",
     "originsHelp": "Inserisci origini esatte con protocollo, host e porta, senza percorso. Gli endpoint pubblici richiedono HTTPS. Le destinazioni private consentite possono usare HTTP; gli indirizzi di loopback, link-local e riservati restano bloccati."
+  },
+  "downloads": {
+    "saved": "Salvato in Download",
+    "failed": "Download non riuscito"
   }
 }
