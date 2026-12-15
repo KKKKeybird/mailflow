@@ -3,7 +3,7 @@
 ## Ownership and baseline
 
 Repository: `KKKKeybird/mailflow`; maintained branch: `main`; upstream: `maathimself/mailflow`.
-Current upstream baseline: `v4.6.0`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
+Current upstream baseline: `v4.6.1`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
 
 ## Sync policy
 
@@ -180,3 +180,7 @@ The Undo Send preference has its own SQL parameter alongside the fork's grouping
 Merged v4.6.0 with ancestry preserved. The fork's sender grouping and proxy settings coexist with unified Sent, Drafts and Archive, per-account notification settings and the new move and spam shortcuts. Account notification preferences also pass through the fork's spam alert gate. The mobile Snooze action uses the shared swipe renderer.
 
 Upstream migrations `0082_notification_webhook_link` and `0083_email_accounts_notifications_enabled` retain their complete filenames. The sender-grouping benchmark and CI use v4.6.0.
+
+## Integration: v4.6.1 (2026-12-15)
+
+Merged v4.6.1 with upstream ancestry. This patch caps oversized mail headers, keeps mail moved by dragging hidden during Undo, removes discarded drafts immediately, and avoids reissuing partially cleared iOS notifications. No migrations changed. The sender-grouping benchmark and CI use v4.6.1.
