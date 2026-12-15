@@ -102,7 +102,10 @@
     "signOut": "Odhlásit se",
     "signingOut": "Odhlašování…",
     "pinPlaceholder": "Zadejte PIN",
-    "wrongPin": "Nesprávný PIN"
+    "wrongPin": "Nesprávný PIN",
+    "composeLostTitle": "Zprávu se nepodařilo obnovit",
+    "composeLostBody": "Zprávu, kterou jste psali, když se MailFlow zamkl, se nepodařilo znovu načíst. Poslední uložená kopie je v Konceptech.",
+    "unlockRetry": "Nepodařilo se spojit s MailFlow. Zkontrolujte připojení a zkuste to znovu."
   },
   "profile": {
     "title": "Upravit profil",
@@ -116,6 +119,10 @@
   },
   "sidebar": {
     "allInboxes": "Všechny doručené",
+    "allSent": "Všechny odeslané",
+    "allDrafts": "Všechny koncepty",
+    "allArchive": "Celý archiv",
+    "unifiedViews": "Zobrazit doručenou, odeslanou poštu, koncepty nebo archiv všech účtů",
     "compose": "Napsat",
     "toggleSidebar": "Zobrazit nebo skrýt postranní panel",
     "newFolder": "Nová složka",
@@ -401,6 +408,8 @@
       "armed": "{{label}} — kliknutím znovu přesto stáhnete"
     },
     "downloadAll": "Stáhnout vše",
+    "attachmentsShowAll": "Zobrazit vše ({{count}})",
+    "attachmentsShowLess": "Zobrazit méně",
     "reply": "Odpovědět",
     "replyAll": "Odpovědět všem",
     "replyOptions": "Možnosti odpovědi",
@@ -746,6 +755,7 @@
   },
   "contextMenu": {
     "find": "Najít",
+    "findAllBy": "Najít všechny e-maily podle",
     "open": "Otevřít",
     "openInNewWindow": "Otevřít v novém okně",
     "markRead": "Označit jako přečtené",
@@ -926,6 +936,14 @@
       "delete": {
         "label": "Smazat",
         "description": "Smazat zprávu nebo výběr"
+      },
+      "markSpam": {
+        "label": "Označit jako spam",
+        "description": "Označit zprávu nebo výběr jako spam"
+      },
+      "moveToFolder": {
+        "label": "Přesunout",
+        "description": "Přesunout zprávu nebo výběr do složky"
       },
       "toggleStar": {
         "label": "Hvězdička",
@@ -1318,6 +1336,9 @@
       "unifiedInboxSection": "Sjednocená Doručená pošta",
       "unifiedInboxEnabled": "Zahrnout do sjednocené Doručené pošty",
       "unifiedInboxEnabledDesc": "Zobrazovat zprávy z tohoto účtu ve Všech doručených, sjednoceném vyhledávání a počtech kategorií.",
+      "notificationsSection": "Oznámení",
+      "notificationsEnabled": "Upozornění na novou poštu",
+      "notificationsEnabledDesc": "Zobrazovat push, desktopová a vnitřní upozornění na novou poštu v tomto účtu. Pravidlo „Upozornit mě“ upozorní i při vypnutém nastavení.",
       "categorizationSection": "Kategorizace e-mailů",
       "categorizationEnabled": "Zapnout kategorizaci Doručené pošty",
       "categorizationEnabledDesc": "Třídit příchozí e-maily do karet kategorií. Ve výchozím nastavení je vypnuto.",
@@ -1606,6 +1627,8 @@
       "swipeReplyDesc": "Otevřít okno odpovědi",
       "swipeReplyAll": "Odpovědět všem",
       "swipeReplyAllDesc": "Otevřít okno odpovědi všem",
+      "swipeSnooze": "Odložit",
+      "swipeSnoozeDesc": "Vybrat čas, kdy se zpráva vrátí",
       "swipeDisabled": "Vypnuto",
       "swipeDisabledDesc": "Vypnout tento směr přejetí",
       "syncFrequency": "Frekvence synchronizace e-mailů",
@@ -1890,7 +1913,9 @@
       "scopeOrganizeDesc": "Označení jako přečtené, hvězdičky, archivace, přesun, odložení a nastavení kategorií. Do koše ani do spamu nelze nic přesunout.",
       "scopeDraftLabel": "Koncepty",
       "scopeDraftDesc": "Ukládání nových konceptů, které sami zkontrolujete a odešlete.",
-      "readLocked": "Třídění a Koncepty potřebují k hledání zpráv Čtení, proto Čtení zůstává zapnuté.",
+      "scopeAttachmentsLabel": "Přílohy",
+      "scopeAttachmentsDesc": "Stahovat soubory přiložené k vašim e-mailům, po jednom, každý do 50 MB.",
+      "readLocked": "Třídění, Koncepty a Přílohy potřebují k hledání zpráv Čtení, proto Čtení zůstává zapnuté.",
       "readWarning": "Čtení vidí každou zprávu celou, včetně odkazů pro obnovení hesla a přihlašovacích kódů z jiných služeb. Token dávejte jen nástrojům, kterým důvěřujete.",
       "expiryLabel": "Platnost",
       "totpLabel": "Potvrďte kódem z ověřovací aplikace",
@@ -2686,6 +2711,8 @@
     "secretKept": "Nastaveno •••••••• — ponechte prázdné pro zachování",
     "sender": "Odesílat odesílatele do cíle",
     "subject": "Odesílat předmět do cíle",
+    "link": "Odeslat odkaz, který otevře MailFlow",
+    "linkDesc": "Klepnutím na oznámení se otevře zpráva. Odešle adresu tohoto MailFlow a ID zprávy.",
     "testHelp": "Před testem uložte změny. Testy používají uloženou konfiguraci a sdílejí limit 10 pokusů za minutu.",
     "test": "Odeslat testovací oznámení",
     "testSent": "Testovací oznámení odesláno.",
@@ -2693,5 +2720,9 @@
     "adminEnable": "Povolit uživatelům webhooky oznámení",
     "origins": "Povolené soukromé zdroje (jeden na řádek)",
     "originsHelp": "Zadejte přesné zdroje včetně protokolu, hostitele a portu, bez cesty. Veřejné cíle vyžadují HTTPS. Povolené soukromé cíle mohou používat HTTP; adresy zpětné smyčky, link-local a vyhrazené adresy zůstávají blokované."
+  },
+  "downloads": {
+    "saved": "Uloženo do složky Stažené soubory",
+    "failed": "Stahování se nezdařilo"
   }
 }

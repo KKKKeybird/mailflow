@@ -322,6 +322,8 @@
       "armed": "{{label}} — click again to download anyway"
     },
     "downloadAll": "Download all",
+    "attachmentsShowAll": "Show all {{count}}",
+    "attachmentsShowLess": "Show less",
     "reply": "Reply",
     "replyAll": "Reply All",
     "replyOptions": "Reply options",
@@ -616,10 +618,17 @@
     "signOut": "Sign out",
     "signingOut": "Signing out…",
     "pinPlaceholder": "Enter PIN",
-    "wrongPin": "Incorrect PIN"
+    "wrongPin": "Incorrect PIN",
+    "composeLostTitle": "Your message could not be restored",
+    "composeLostBody": "The message you were writing when MailFlow locked could not be loaded again. Drafts has the last saved copy.",
+    "unlockRetry": "Could not reach MailFlow. Check your connection and try again."
   },
   "sidebar": {
     "allInboxes": "All Inboxes",
+    "allSent": "All Sent",
+    "allDrafts": "All Drafts",
+    "allArchive": "All Archive",
+    "unifiedViews": "Show inboxes, sent, drafts or archive from all accounts",
     "compose": "Compose",
     "toggleSidebar": "Toggle sidebar",
     "newFolder": "New folder",
@@ -678,6 +687,7 @@
   },
   "contextMenu": {
     "find": "Find",
+    "findAllBy": "Find all mails by",
     "open": "Open",
     "openInNewWindow": "Open in new window",
     "markRead": "Mark as read",
@@ -842,6 +852,14 @@
       "delete": {
         "label": "Delete",
         "description": "Delete message / selection"
+      },
+      "markSpam": {
+        "label": "Mark as Spam",
+        "description": "Mark message / selection as spam"
+      },
+      "moveToFolder": {
+        "label": "Move",
+        "description": "Move message / selection to a folder"
       },
       "toggleStar": {
         "label": "Star",
@@ -1123,6 +1141,9 @@
       "unifiedInboxSection": "Unified Inbox",
       "unifiedInboxEnabled": "Include in Unified Inbox",
       "unifiedInboxEnabledDesc": "Show messages from this account in All Inboxes, unified search, and category counts.",
+      "notificationsSection": "Notifications",
+      "notificationsEnabled": "New-mail notifications",
+      "notificationsEnabledDesc": "Show push, desktop, and in-app alerts for new mail in this account. A \"Notify me\" rule still alerts when this is off.",
       "categorizationSection": "Email Categorization",
       "categorizationEnabled": "Enable inbox categorization",
       "categorizationEnabledDesc": "Sort incoming emails into category tabs. Disabled by default.",
@@ -1261,6 +1282,8 @@
       "swipeReplyDesc": "Open a reply composer",
       "swipeReplyAll": "Reply All",
       "swipeReplyAllDesc": "Open a reply-all composer",
+      "swipeSnooze": "Snooze",
+      "swipeSnoozeDesc": "Pick a time to bring the message back",
       "swipeDisabled": "Disabled",
       "swipeDisabledDesc": "Turn this swipe direction off",
       "syncFrequency": "Email Sync Frequency",
@@ -1516,7 +1539,9 @@
       "scopeOrganizeDesc": "Mark read, star, archive, move, snooze and set categories. Nothing can be moved into Trash or Junk.",
       "scopeDraftLabel": "Draft",
       "scopeDraftDesc": "Save new drafts for you to review and send.",
-      "readLocked": "Organize and Draft need Read to find messages, so Read stays on.",
+      "scopeAttachmentsLabel": "Attachments",
+      "scopeAttachmentsDesc": "Download the files attached to your mail, one at a time, up to 50 MB each.",
+      "readLocked": "Organize, Draft and Attachments need Read to find messages, so Read stays on.",
       "readWarning": "Read can see every message in full, including password-reset links and sign-in codes from other services. Only give a token to tools you trust.",
       "expiryLabel": "Expires after",
       "totpLabel": "Confirm with the code from your authenticator app",
@@ -2663,6 +2688,8 @@
     "secretKept": "Configured •••••••• — leave blank to keep",
     "sender": "Send the sender to the endpoint",
     "subject": "Send the subject to the endpoint",
+    "link": "Send a link that opens MailFlow",
+    "linkDesc": "A tap on the notification opens the message. Sends this MailFlow's address and the message's ID.",
     "testHelp": "Save changes before testing. Test sends use the saved configuration and share the limit of 10 attempts per minute.",
     "test": "Send test notification",
     "testSent": "Test notification sent.",
@@ -2670,5 +2697,9 @@
     "adminEnable": "Allow notification webhooks for users",
     "origins": "Allowed private origins (one per line)",
     "originsHelp": "Enter exact origins including scheme, host and port, without a path. Public endpoints require HTTPS. Allowed private destinations may use HTTP; loopback, link-local and reserved addresses remain blocked."
+  },
+  "downloads": {
+    "saved": "Saved to Downloads",
+    "failed": "Download failed"
   }
 }

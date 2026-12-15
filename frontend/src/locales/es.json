@@ -322,6 +322,8 @@
       "armed": "{{label}} — haga clic de nuevo para descargar de todos modos"
     },
     "downloadAll": "Descargar todo",
+    "attachmentsShowAll": "Mostrar todos ({{count}})",
+    "attachmentsShowLess": "Mostrar menos",
     "reply": "Responder",
     "replyAll": "Responder a todos",
     "replyOptions": "Opciones de respuesta",
@@ -616,10 +618,17 @@
     "signOut": "Cerrar sesión",
     "signingOut": "Cerrando sesión…",
     "pinPlaceholder": "Introduce el PIN",
-    "wrongPin": "PIN incorrecto"
+    "wrongPin": "PIN incorrecto",
+    "composeLostTitle": "No se pudo restaurar tu mensaje",
+    "composeLostBody": "El mensaje que estabas escribiendo cuando MailFlow se bloqueó no se pudo volver a cargar. Borradores tiene la última copia guardada.",
+    "unlockRetry": "No se pudo conectar con MailFlow. Revisa tu conexión e inténtalo de nuevo."
   },
   "sidebar": {
     "allInboxes": "Todas las bandejas",
+    "allSent": "Todos los enviados",
+    "allDrafts": "Todos los borradores",
+    "allArchive": "Todo el archivo",
+    "unifiedViews": "Mostrar bandejas de entrada, enviados, borradores o archivo de todas las cuentas",
     "compose": "Redactar",
     "toggleSidebar": "Alternar barra lateral",
     "newFolder": "Nueva carpeta",
@@ -678,6 +687,7 @@
   },
   "contextMenu": {
     "find": "Buscar",
+    "findAllBy": "Buscar todos los correos por",
     "open": "Abrir",
     "openInNewWindow": "Abrir en ventana nueva",
     "markRead": "Marcar como leído",
@@ -842,6 +852,14 @@
       "delete": {
         "label": "Eliminar",
         "description": "Eliminar mensaje / selección"
+      },
+      "markSpam": {
+        "label": "Marcar como Spam",
+        "description": "Marcar mensaje / selección como spam"
+      },
+      "moveToFolder": {
+        "label": "Mover",
+        "description": "Mover mensaje / selección a una carpeta"
       },
       "toggleStar": {
         "label": "Destacar",
@@ -1123,6 +1141,9 @@
       "unifiedInboxSection": "Bandeja de entrada unificada",
       "unifiedInboxEnabled": "Incluir en la bandeja unificada",
       "unifiedInboxEnabledDesc": "Mostrar los mensajes de esta cuenta en Todas las bandejas, la búsqueda unificada y los recuentos de categorías.",
+      "notificationsSection": "Notificaciones",
+      "notificationsEnabled": "Notificaciones de correo nuevo",
+      "notificationsEnabledDesc": "Mostrar avisos push, de escritorio y en la aplicación para el correo nuevo de esta cuenta. Una regla «Avisarme» sigue avisando aunque esto esté desactivado.",
       "categorizationSection": "Categorización de correo",
       "categorizationEnabled": "Activar categorización del buzón",
       "categorizationEnabledDesc": "Clasifica los correos entrantes en pestañas de categorías. Desactivado por defecto.",
@@ -1261,6 +1282,8 @@
       "swipeReplyDesc": "Abrir el compositor de respuesta",
       "swipeReplyAll": "Responder a todos",
       "swipeReplyAllDesc": "Abrir el compositor de respuesta a todos",
+      "swipeSnooze": "Posponer",
+      "swipeSnoozeDesc": "Elegir cuándo vuelve el mensaje",
       "swipeDisabled": "Desactivado",
       "swipeDisabledDesc": "Desactivar esta dirección de deslizamiento",
       "syncFrequency": "Frecuencia de sincronización de correo",
@@ -1516,7 +1539,9 @@
       "scopeOrganizeDesc": "Marcar como leído, destacar, archivar, mover, posponer y asignar categorías. No se puede mover nada a la Papelera ni a Spam.",
       "scopeDraftLabel": "Borradores",
       "scopeDraftDesc": "Guardar borradores nuevos para que tú los revises y los envíes.",
-      "readLocked": "Organización y Borradores necesitan Lectura para encontrar mensajes, así que Lectura sigue activada.",
+      "scopeAttachmentsLabel": "Adjuntos",
+      "scopeAttachmentsDesc": "Descargar los archivos adjuntos de tu correo, de uno en uno, hasta 50 MB cada uno.",
+      "readLocked": "Organización, Borradores y Adjuntos necesitan Lectura para encontrar mensajes, así que Lectura sigue activada.",
       "readWarning": "Lectura permite ver cada mensaje completo, incluidos los enlaces para restablecer contraseñas y los códigos de inicio de sesión de otros servicios. Da un token solo a herramientas de confianza.",
       "expiryLabel": "Caduca tras",
       "totpLabel": "Confirma con el código de tu aplicación de autenticación",
@@ -2663,6 +2688,8 @@
     "secretKept": "Configurado •••••••• — deja vacío para conservar",
     "sender": "Enviar el remitente al destino",
     "subject": "Enviar el asunto al destino",
+    "link": "Enviar un enlace que abre MailFlow",
+    "linkDesc": "Al tocar la notificación se abre el mensaje. Envía la dirección de este MailFlow y el ID del mensaje.",
     "testHelp": "Guarda los cambios antes de probar. Las pruebas usan la configuración guardada y comparten el límite de 10 intentos por minuto.",
     "test": "Enviar notificación de prueba",
     "testSent": "Notificación de prueba enviada.",
@@ -2670,5 +2697,9 @@
     "adminEnable": "Permitir webhooks de notificación a los usuarios",
     "origins": "Orígenes privados permitidos (uno por línea)",
     "originsHelp": "Introduce orígenes exactos con protocolo, host y puerto, sin ruta. Los destinos públicos requieren HTTPS. Los destinos privados permitidos pueden usar HTTP; las direcciones de bucle local, enlace local y reservadas siguen bloqueadas."
+  },
+  "downloads": {
+    "saved": "Guardado en Descargas",
+    "failed": "No se pudo descargar"
   }
 }

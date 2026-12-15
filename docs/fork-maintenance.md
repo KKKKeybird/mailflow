@@ -3,7 +3,7 @@
 ## Ownership and baseline
 
 Repository: `KKKKeybird/mailflow`; maintained branch: `main`; upstream: `maathimself/mailflow`.
-Current upstream baseline: `v4.5.3`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
+Current upstream baseline: `v4.6.0`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
 
 ## Sync policy
 
@@ -174,3 +174,9 @@ Includes the upstream mailbox count and draft fixes. No migration files changed.
 Merged v4.5.3 with ancestry preserved. IMAP pool acquisition prunes dead idle clients before an idle-only Gmail probe can borrow one. The probe still skips pool growth and queueing. The upstream namespace repair and provider limits coexist with proxy target DNS and TLS validation.
 
 The Undo Send preference has its own SQL parameter alongside the fork's grouping preferences. Ordinary moves use upstream's folder-scoped removal guards. Spam moves retain the fork's account-and-folder-scoped guard until the server answers, and sender members keep their action metadata. Includes upstream unread-search, unsubscribe and account settings changes. No migration files changed. The real list benchmark and CI use v4.5.3.
+
+## Integration: v4.6.0 (2026-12-15)
+
+Merged v4.6.0 with ancestry preserved. The fork's sender grouping and proxy settings coexist with unified Sent, Drafts and Archive, per-account notification settings and the new move and spam shortcuts. Account notification preferences also pass through the fork's spam alert gate. The mobile Snooze action uses the shared swipe renderer.
+
+Upstream migrations `0082_notification_webhook_link` and `0083_email_accounts_notifications_enabled` retain their complete filenames. The sender-grouping benchmark and CI use v4.6.0.

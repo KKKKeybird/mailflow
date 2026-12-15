@@ -4,6 +4,7 @@ import { senderCandidates } from './senderGrouping.js';
 import { normalizeSenderIdentity, senderIdentitySql, splitSenderIdentity, validSenderGroupMap } from './senderIdentity.js';
 import { resolveAccountScope } from './unifiedInbox.js';
 import { draftMessageSql } from '../utils/mailUtils.js';
+import { folderRoleOf, resolveRoleFolders } from './folderRoleViews.js';
 
 // Where snoozed mail waits (routes/mail.js snoozes into it, imapManager wakes it from it). On a
 // server with an INBOX. namespace prefix the folder is INBOX.Snoozed: the snooze route stores the
@@ -54,7 +55,7 @@ function listOrderSql({ sort, dir, starredFirst, threaded }) {
 
 export async function listMessages({ userId, accountId, folder = 'INBOX', limit = 50, offset = 0, unreadOnly, threaded, category, sort, dir, starredFirst, groupSenders, sender, candidateIds, candidateThreads, strictAccount = false }) {
   const accountsResult = await query(
-    'SELECT id, include_in_unified_inbox FROM email_accounts WHERE user_id = $1 AND enabled = true',
+    'SELECT id, include_in_unified_inbox, folder_mappings FROM email_accounts WHERE user_id = $1 AND enabled = true',
     [userId]
   );
   // The Snoozed view (#269): snoozed mail with when it comes back, soonest first, one row per
@@ -68,6 +69,17 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
     : scope.accountIds;
   if (!scopedAccountIds.length || (strictAccount && resolvedAccountId === null)) return { messages: [], total: 0 };
 
+  // A folder role across All Inboxes' accounts (#856): each account's own Sent, Drafts or
+  // Archive. The folders are returned with the list, so the page can refresh them and match
+  // live updates to the view.
+  const role = resolvedAccountId === null ? folderRoleOf(folder) : null;
+  let roleFolders = null;
+  if (role) {
+    const inScope = new Set(scopedAccountIds);
+    roleFolders = await resolveRoleFolders(accountsResult.rows.filter(a => inScope.has(a.id)), role);
+    if (!roleFolders.length) return { messages: [], total: 0, roleFolders };
+  }
+
   let whereConditions = ['m.is_deleted = false'];
   const values = [];
   let p = 1;
@@ -79,6 +91,11 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
     values.push(resolvedAccountId);
     whereConditions.push(`m.folder = $${p++}`);
     values.push(folder);
+  } else if (roleFolders) {
+    const accountsParam = `$${p++}`;
+    const foldersParam = `$${p++}`;
+    whereConditions.push(`(m.account_id, m.folder) IN (SELECT * FROM unnest(${accountsParam}::uuid[], ${foldersParam}::text[]))`);
+    values.push(roleFolders.map(f => f.accountId), roleFolders.map(f => f.path));
   } else {
     const accountsParam = `$${p++}`;
     whereConditions.push(`m.account_id = ANY(${accountsParam})`);
@@ -184,6 +201,15 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
       if (r.rows.length) {
         total = isUnreadOnly ? (r.rows[0].unread_count ?? 0) : (r.rows[0].total_count ?? 0);
       }
+    } else if (roleFolders) {
+      const r = await query(
+        `SELECT COALESCE(SUM(${isUnreadOnly ? 'f.unread_count' : 'f.total_count'}), 0)::int AS n
+           FROM folders f
+           JOIN unnest($1::uuid[], $2::text[]) AS rf(account_id, path)
+             ON f.account_id = rf.account_id AND f.path = rf.path`,
+        [roleFolders.map(f => f.accountId), roleFolders.map(f => f.path)]
+      );
+      total = r.rows[0]?.n ?? 0;
     } else {
       const unifiedPath = isSnoozedView ? SNOOZED_FOLDER : 'INBOX';
       // Snoozed mail outside the folder named Snoozed is counted by row, as it is listed: the count
@@ -321,6 +347,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
       total: threadCountResult.rows[0]?.total ?? 0,
       threaded: true,
       resolvedAccountId,
+      ...(roleFolders ? { roleFolders } : {}),
     };
   }
 
@@ -362,6 +389,7 @@ export async function listMessages({ userId, accountId, folder = 'INBOX', limit 
     messages: result.rows,
     total,
     resolvedAccountId,
+    ...(roleFolders ? { roleFolders } : {}),
   };
 }
 
