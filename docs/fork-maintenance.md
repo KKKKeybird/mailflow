@@ -3,7 +3,7 @@
 ## Ownership and baseline
 
 Repository: `KKKKeybird/mailflow`; maintained branch: `main`; upstream: `maathimself/mailflow`.
-Current upstream baseline: `v4.6.1`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
+Current upstream baseline: `v4.7.0`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
 
 ## Sync policy
 
@@ -184,3 +184,9 @@ Upstream migrations `0082_notification_webhook_link` and `0083_email_accounts_no
 ## Integration: v4.6.1 (2026-12-15)
 
 Merged v4.6.1 with upstream ancestry. This patch caps oversized mail headers, keeps mail moved by dragging hidden during Undo, removes discarded drafts immediately, and avoids reissuing partially cleared iOS notifications. No migrations changed. The sender-grouping benchmark and CI use v4.6.1.
+
+## Integration: v4.7.0
+
+Merged the stable tag with both histories preserved. Upstream pools folder-count sessions and replaces connections nearing token expiry. The fork retains short per-folder proxy leases, early INBOX count updates and idle-only Gmail probes. Purelymail uses a fresh connection for folder counts. Slow image retries retain the bounded cache for image references.
+
+The sender row tree continues to drive the list, including the new touch gestures and conversation star actions. Keep migration `0084_email_accounts_sieve` under its full filename. The sender-grouping benchmark and CI use v4.7.0.

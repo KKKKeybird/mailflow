@@ -937,6 +937,13 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
     if (!showMovePicker) setMoveSearch('');
   }, [showMovePicker]);
 
+  useEffect(() => {
+    if (!showMovePicker) return;
+    const onKey = e => { if (e.key === 'Escape') setShowMovePicker(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showMovePicker]);
+
   const movePluginSections = usePluginCollected('move-picker-sections', {
     account, messages: message ? [message] : [], currentFolder: message?.folder,
     onClose: () => setShowMovePicker(false), t,
@@ -1496,7 +1503,9 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
           {/* Desktop dropdown */}
           {showMovePicker && !isMobile && (<>
             <div onClick={() => setShowMovePicker(false)} aria-hidden style={{ position: 'fixed', inset: 0, zIndex: 199 }} />
-            <div ref={movePickerRef} onKeyDown={e => pickerKeyDown(e, movePickerRef.current, { onType: ch => setMoveSearch(q => q + ch) })} style={{
+            {/* role="dialog": list first, MailApp's Escape leaves an open dialog alone, so Escape
+                closes this picker instead of also closing the message under it. */}
+            <div ref={movePickerRef} role="dialog" aria-label={t('contextMenu.moveToFolder')} onKeyDown={e => pickerKeyDown(e, movePickerRef.current, { onType: ch => setMoveSearch(q => q + ch) })} style={{
               position: 'absolute', top: 'calc(100% + 4px)', left: 0,
               background: 'var(--bg-elevated)', border: '1px solid var(--border)',
               borderRadius: 8, boxShadow: 'var(--shadow-popover)',
@@ -2067,7 +2076,7 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
               backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)',
             }}
           />
-          <div style={{
+          <div role="dialog" aria-label={t('contextMenu.moveToFolder')} style={{
             position: 'fixed', left: 0, right: 0, bottom: 0,
             zIndex: 3001,
             background: 'var(--bg-secondary)',

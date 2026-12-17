@@ -8,6 +8,13 @@ export function isInteractiveSwipeTarget(target, rowControl = null) {
   return Boolean(control && control !== rowControl);
 }
 
+// A context menu opened by a finger. Chrome on Android fires contextmenu on a long press, which on a
+// touch row already enters selection mode (#873); a mouse or trackpad right-click still counts.
+export function isTouchContextMenu(event) {
+  const e = event?.nativeEvent ?? event;
+  return e?.pointerType === 'touch' || Boolean(e?.sourceCapabilities?.firesTouchEvents);
+}
+
 export function useSwipeRow({ isMobile, message, onSwipeLeft, onSwipeRight, onLongPress, onTap, rowIsButton = false, animateCommit = false, fadeOnSwipeLeft = false }) {
   const contentRef = useRef(null);
   const commitTimerRef = useRef(null);
