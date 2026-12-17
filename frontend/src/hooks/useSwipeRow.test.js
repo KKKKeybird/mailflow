@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isInteractiveSwipeTarget } from './useSwipeRow.js';
+import { isInteractiveSwipeTarget, isTouchContextMenu } from './useSwipeRow.js';
 
 describe('isInteractiveSwipeTarget', () => {
   it('suppresses row taps that start on an interactive descendant', () => {
@@ -23,5 +23,14 @@ describe('button rows', () => {
     const button = {};
     assert.equal(isInteractiveSwipeTarget({ closest: () => button }, button), false);
     assert.equal(isInteractiveSwipeTarget({ closest: () => ({}) }, button), true);
+  });
+});
+
+describe('isTouchContextMenu (#873)', () => {
+  it('a long press by a finger counts, a mouse or trackpad right-click does not', () => {
+    assert.equal(isTouchContextMenu({ nativeEvent: { pointerType: 'touch' } }), true);
+    assert.equal(isTouchContextMenu({ nativeEvent: { sourceCapabilities: { firesTouchEvents: true } } }), true);
+    assert.equal(isTouchContextMenu({ nativeEvent: { pointerType: 'mouse' } }), false);
+    assert.equal(isTouchContextMenu({ nativeEvent: {} }), false);
   });
 });

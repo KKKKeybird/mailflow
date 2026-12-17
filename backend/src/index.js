@@ -27,6 +27,7 @@ import adminRoutes from './routes/admin.js';
 import totpRoutes from './routes/totp.js';
 import oidcApiRouter, { oidcBrowserRouter } from './routes/oidc.js';
 import rulesRoutes from './routes/rules.js';
+import sieveRoutes from './routes/sieve.js';
 import blockListRoutes from './routes/blockList.js';
 import contactsRoutes from './routes/contacts.js';
 import todoistRoutes from './routes/todoist.js';
@@ -179,6 +180,7 @@ app.use('/api/totp', totpRoutes);
 app.use('/api/api-tokens', apiTokenRoutes);
 app.use('/api/webhooks', webhookRoutes);
 app.use('/api/rules', rulesRoutes);
+app.use('/api/sieve', sieveRoutes);
 app.use('/api/block-list', blockListRoutes);
 app.use('/api/contacts', contactsRoutes);
 app.use('/api/todoist', todoistRoutes);
@@ -304,8 +306,9 @@ try {
 }
 
 const PORT = process.env.PORT || 3000;
-httpServer.listen(PORT, () => {
-  console.log(`MailFlow backend running on port ${PORT}`);
+const HOST = process.env.HOST || undefined;
+httpServer.listen(PORT, HOST, () => {
+  console.log(`MailFlow backend running on ${HOST ? `${HOST} ` : ''}port ${PORT}`);
 });
 
 function exitAfterClose(code, { wsCode = 1001, wsReason = 'Shutting down' } = {}) {

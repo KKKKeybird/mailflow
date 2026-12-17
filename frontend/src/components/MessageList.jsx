@@ -10,7 +10,7 @@ import { useStore, selectSelectedMessageMid, selectSelectedMessageAccountId } fr
 import { api } from '../utils/api.js';
 import { LAYOUTS } from '../layouts.js';
 import { senderColor } from '../themes.js';
-import { useMobile } from '../hooks/useMobile.js';
+import { useMobile, useCoarsePointer } from '../hooks/useMobile.js';
 import { isAccountInUnifiedInbox } from '../utils/unifiedInbox.js';
 import { shouldSyncFolder, folderSyncKey } from '../utils/folderSync.js';
 import { resolveThreadMessages } from '../utils/threadActions.js';
@@ -21,7 +21,7 @@ import ResumeStatus from './ResumeStatus.jsx';
 import { inInbox, inboxShare, inboxUnreadByAccount, inboxMoveDelta, rowInboxUnread } from '../utils/inboxBadge.js';
 import { splitDraftSignature } from '../utils/draftSignature.js';
 import { draftAttachmentFields } from '../utils/openSavedDraft.js';
-import { useSwipeRow } from '../hooks/useSwipeRow.js';
+import { useSwipeRow, isTouchContextMenu } from '../hooks/useSwipeRow.js';
 import { useHoverPrefetch } from '../hooks/useHoverPrefetch.js';
 import ContextMenu from './ContextMenu.jsx';
 import RowHoverActions from './RowHoverActions.jsx';
@@ -29,7 +29,7 @@ import UndoBar from './UndoBar.jsx';
 import { useUndoBarHost } from '../hooks/useUndoBarHost.js';
 import ScheduledList from './ScheduledList.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
-import { applyListOrder, isSortableList, listOrderFor } from '../utils/listSort.js';
+import { applyListOrder, isSortableList, isStarredRow, listOrderFor } from '../utils/listSort.js';
 import ListSortMenu from './ListSortMenu.jsx';
 import { useListFirst } from '../hooks/useListFirst.js';
 import { useHeaderControlsFit } from '../hooks/useHeaderControlsFit.js';
@@ -165,6 +165,10 @@ function MailboxList() {
   const selectedAcct = useStore(selectSelectedMessageAccountId);
 
   const isMobile = useMobile();
+  // Touch rows (#873): swipe actions and long-press selection instead of drag-and-drop. Phones
+  // get them through isMobile; a tablet at desktop width gets them through its touch pointer.
+  const coarsePointer = useCoarsePointer();
+  const touchRows = isMobile || coarsePointer;
   // Auto-spam explain modal target (opened from the badge on a row).
   const [spamExplainMessageId, setSpamExplainMessageId] = useState(null);
   const isUnified = selectedAccountId === null;
@@ -1156,22 +1160,41 @@ function MailboxList() {
     }
 
     const isThreadRow = isThreadListRow(message);
-    updateMessage(message.id, { is_starred: starred });
+    // The action takes every message of a conversation, so unstarring leaves none of the others
+    // starred either (#903). A failure puts the row back as it was.
+    const before = { is_starred: Boolean(message.is_starred), others_starred: Boolean(message.others_starred) };
+    updateMessage(message.id, isThreadRow && !starred ? { is_starred: false, others_starred: false } : { is_starred: starred });
     if (isThreadRow) setCachedThreadStarred(message, starred);
 
     try {
       await Promise.all(actionMessages.map(msg => api.markStarred(msg.id, starred)));
     } catch (err) {
       console.error('markStarred failed:', err.message);
-      updateMessage(message.id, { is_starred: !starred });
+      updateMessage(message.id, isThreadRow ? before : { is_starred: before.is_starred });
       if (isThreadRow) setCachedThreadStarred(message, !starred);
     }
   }, [resolveMessagesForThreadAction, isThreadListRow, updateMessage, setCachedThreadStarred]);
 
+  // A conversation row is starred when any of its messages is (isStarredRow): its star unstars
+  // the lot, as the filled star it shows says it will (#903).
   const handleStar = (e, message) => {
     e.stopPropagation();
-    setMessagesStarredState(message, !message.is_starred);
+    setMessagesStarredState(message, !isStarredRow(message));
   };
+
+  // The star of one message in an expanded conversation: that message alone, as the reading
+  // pane's star does. The store works out from it whether the row is still starred.
+  const handleStarThreadMessage = useCallback(async (e, msg) => {
+    e.stopPropagation();
+    const starred = !msg.is_starred;
+    updateMessage(msg.id, { is_starred: starred });
+    try {
+      await api.markStarred(msg.id, starred);
+    } catch (err) {
+      console.error('markStarred failed:', err.message);
+      updateMessage(msg.id, { is_starred: !starred });
+    }
+  }, [updateMessage]);
 
   // Undo-able delete: optimistically remove, delay the API call by 4.5s so user can undo
   const scheduleDelete = useCallback(async (message) => {
@@ -1483,7 +1506,7 @@ function MailboxList() {
   ]);
 
   const handleSwipeStar = useCallback((message) => {
-    setMessagesStarredState(message, !message.is_starred);
+    setMessagesStarredState(message, !isStarredRow(message));
   }, [setMessagesStarredState]);
 
   const handleSwipeReply = useCallback((message, replyAll = false) => {
@@ -2448,7 +2471,7 @@ function MailboxList() {
         break;
       }
       case 'toggleStar': {
-        const newVal = !message.is_starred;
+        const newVal = !isStarredRow(message);
         await setMessagesStarredState(message, newVal);
         break;
       }
@@ -3089,6 +3112,7 @@ function MailboxList() {
           onOpenWindow={!isMobile ? handleOpenInWindow : undefined}
           onMarkRead={handleThreadMarkRead}
           onStar={handleStar}
+          onStarMessage={handleStarThreadMessage}
           onDelete={handleDelete}
           hoverQuickActions={hoverQuickActions}
           hoverActionSet={hoverActionSet}
@@ -3101,6 +3125,7 @@ function MailboxList() {
           onMove={handleRowMove}
           onDragStart={handleRowDragStart}
           isMobile={isMobile}
+          touchRows={touchRows}
           swipeLeftAction={swipeLeftAction}
           swipeRightAction={swipeRightAction}
           onSwipeLeft={selectionMode || swipeLeftAction === 'disabled' ? undefined : (msg) => runSwipeAction(swipeLeftAction, msg)}
@@ -3110,7 +3135,7 @@ function MailboxList() {
           onToggleSelect={handleRowToggleSelect}
           onRangeSelect={handleRangeSelect}
           onModifierSelect={handleModifierSelect}
-          onLongPress={isMobile ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
+          onLongPress={touchRows ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
           onExplainSpam={(msg) => setSpamExplainMessageId(msg.id)}
         />
       );
@@ -3149,11 +3174,12 @@ function MailboxList() {
           onMove={handleRowMove}
           onDragStart={handleRowDragStart}
           isMobile={isMobile}
+          touchRows={touchRows}
           swipeLeftAction={swipeLeftAction}
           swipeRightAction={swipeRightAction}
           onSwipeLeft={selectionMode || swipeLeftAction === 'disabled' ? undefined : (msg) => runSwipeAction(swipeLeftAction, msg)}
           onSwipeRight={selectionMode || swipeRightAction === 'disabled' ? undefined : (msg) => runSwipeAction(swipeRightAction, msg)}
-          onLongPress={isMobile ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
+          onLongPress={touchRows ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
           onExplainSpam={(msg) => setSpamExplainMessageId(msg.id)}
         />
       );
@@ -5017,14 +5043,14 @@ function EmptyState({ folderSyncing, searchQuery, searching, searchError, unread
   );
 }
 
-function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onLongPress, onExplainSpam }) {
+function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onStarMessage, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onLongPress, onExplainSpam }) {
   const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
   const messageCount = message.message_count || 1;
   const unreadCount  = parseInt(message.unread_count) || 0;
 
   const { contentRef, swipeBgLeftRef, swipeBgRightRef, tappedRef } = useSwipeRow({
-    isMobile, message, onSwipeLeft, onSwipeRight, onLongPress,
+    isMobile: touchRows, message, onSwipeLeft, onSwipeRight, onLongPress,
     onTap: isMobile && !selectionMode ? onThreadClick : undefined,
   });
 
@@ -5045,7 +5071,7 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
   const isLastViewed = selectedHere
     || (!isMobile && (lastViewedMessageId === message.id
     || (lastViewedMessageId && threadMsgs?.some(m => m.id === lastViewedMessageId))));
-  const bgDefault = isMobile ? 'var(--bg-primary)' : 'transparent';
+  const bgDefault = touchRows ? 'var(--bg-primary)' : 'transparent';
   const rowBg = isChecked
     ? 'var(--accent-dim)'
     : (isExpanded ? 'var(--bg-secondary)' : (hovered ? 'var(--bg-tertiary)' : (isLastViewed ? 'var(--accent-glow)' : bgDefault)));
@@ -5057,20 +5083,20 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
       {/* Swipe container wraps only the header row */}
       <div style={{ position: 'relative', overflow: 'hidden' }}>
 
-      {isMobile && <SwipeBackground side="left" actionView={leftActionView} innerRef={swipeBgLeftRef} />}
-      {isMobile && <SwipeBackground side="right" actionView={rightActionView} innerRef={swipeBgRightRef} />}
+      {touchRows && <SwipeBackground side="left" actionView={leftActionView} innerRef={swipeBgLeftRef} />}
+      {touchRows && <SwipeBackground side="right" actionView={rightActionView} innerRef={swipeBgRightRef} />}
 
       {/* Thread header row */}
       <div
-        ref={isMobile ? contentRef : undefined}
-        className={isMobile ? 'no-callout' : undefined}
+        ref={touchRows ? contentRef : undefined}
+        className={touchRows ? 'no-callout' : undefined}
         // Drag-to-folder (#130). Threading renders every row through ThreadRow, which never
         // had drag wired up — so with conversations on, no row was draggable and the browser
         // fell back to selecting the row's text. Never a regression: the two features simply
         // never worked together. The payload carries the thread id so the drop resolves the
         // whole conversation from the server; see handleRowDragStart.
-        draggable={!isMobile}
-        onDragStart={!isMobile && onDragStart ? (e) => onDragStart(e, message) : undefined}
+        draggable={!touchRows}
+        onDragStart={!touchRows && onDragStart ? (e) => onDragStart(e, message) : undefined}
         onMouseEnter={() => !isMobile && setHovered(true)}
         onMouseLeave={() => !isMobile && setHovered(false)}
         onClick={selectionMode ? (e) => {
@@ -5088,13 +5114,13 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
           if (tappedRef.current) { tappedRef.current = false; return; }
           onThreadClick();
         }}
-        onContextMenu={!isMobile ? (e => onContextMenu(e, message)) : undefined}
+        onContextMenu={!isMobile ? (e => { if (touchRows && isTouchContextMenu(e)) { e.preventDefault(); return; } onContextMenu(e, message); }) : undefined}
         style={{
           display: 'flex', alignItems: 'flex-start', gap: 10,
           padding: '11px 14px', cursor: 'pointer',
           background: rowBg, transition: 'background 0.1s',
           position: 'relative',
-          willChange: isMobile ? 'transform' : undefined,
+          willChange: touchRows ? 'transform' : undefined,
         }}
       >
         {/* Left indicator: checkbox in selection mode (narrow/mobile), unread dot otherwise */}
@@ -5216,8 +5242,10 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
                   <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/>
                 </svg>
               )}
-              {message.is_starred && (
+              {isStarredRow(message) && (
                 <button
+                  type="button"
+                  data-testid="thread-row-star"
                   onClick={e => { e.stopPropagation(); onStar(e, message); }}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center' }}
                 >
@@ -5320,6 +5348,20 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
                   }}>
                     {msg.from_name || msg.from_email || t('common.unknown', 'Unknown')}
                   </span>
+                  {msg.is_starred && (
+                    <button
+                      type="button"
+                      data-testid="thread-message-star"
+                      aria-label={t('contextMenu.unstar')}
+                      title={t('contextMenu.unstar')}
+                      onClick={e => onStarMessage?.(e, msg)}
+                      style={{ background: 'none', border: 'none', padding: 0, marginLeft: 8, cursor: 'pointer', display: 'flex', alignItems: 'center', flexShrink: 0 }}
+                    >
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="var(--amber)" stroke="var(--amber)" strokeWidth="2">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                      </svg>
+                    </button>
+                  )}
                   <span style={{ fontSize: 11, color: 'var(--text-tertiary)', flexShrink: 0, marginLeft: 8 }}>
                     {formatDate(msg.date)}
                   </span>
@@ -5340,18 +5382,18 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
   );
 }
 
-function MessageRow({ message, selected, lastViewed, isChecked, selectionMode, showAccount, isNarrow, onSelect, onOpenWindow, onToggleSelect, onRangeSelect, onModifierSelect, onAvatarClick, showMobileAvatars, showMessagePreviews, onMarkRead, onStar, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, onLongPress, onExplainSpam }) {
+function MessageRow({ message, selected, lastViewed, isChecked, selectionMode, showAccount, isNarrow, onSelect, onOpenWindow, onToggleSelect, onRangeSelect, onModifierSelect, onAvatarClick, showMobileAvatars, showMessagePreviews, onMarkRead, onStar, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, onLongPress, onExplainSpam }) {
   const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
   const [avatarHovered, setAvatarHovered] = useState(false);
   const { contentRef, swipeBgLeftRef, swipeBgRightRef, tappedRef } = useSwipeRow({
-    isMobile, message, onSwipeLeft, onSwipeRight, onLongPress,
+    isMobile: touchRows, message, onSwipeLeft, onSwipeRight, onLongPress,
     onTap: isMobile && !selectionMode ? () => onSelect(message) : undefined,
   });
 
   // On mobile the row content must be opaque — swipe action panels sit behind it
   // and would show through a transparent background.
-  const bgDefault = isMobile ? 'var(--bg-primary)' : 'transparent';
+  const bgDefault = touchRows ? 'var(--bg-primary)' : 'transparent';
   const selectedColor = message.account_color || 'var(--accent)';
   const bg = (selected && !selectionMode)
     ? 'var(--accent-glow)'
@@ -5413,23 +5455,23 @@ function MessageRow({ message, selected, lastViewed, isChecked, selectionMode, s
         borderBottom: '1px solid var(--border-subtle)',
       }}
     >
-      {isMobile && <SwipeBackground side="left" actionView={leftActionView} innerRef={swipeBgLeftRef} />}
-      {isMobile && <SwipeBackground side="right" actionView={rightActionView} innerRef={swipeBgRightRef} />}
+      {touchRows && <SwipeBackground side="left" actionView={leftActionView} innerRef={swipeBgLeftRef} />}
+      {touchRows && <SwipeBackground side="right" actionView={rightActionView} innerRef={swipeBgRightRef} />}
 
       {/* Foreground row content */}
       <div
-        ref={isMobile ? contentRef : undefined}
-        className={isMobile ? 'no-callout' : undefined}
-        draggable={!isMobile}
-        onDragStart={!isMobile ? (e) => onDragStart(e, message) : undefined}
+        ref={touchRows ? contentRef : undefined}
+        className={touchRows ? 'no-callout' : undefined}
+        draggable={!touchRows}
+        onDragStart={!touchRows ? (e) => onDragStart(e, message) : undefined}
         onClick={handleClick}
         onDoubleClick={onOpenWindow ? (() => onOpenWindow(message)) : undefined}
-        onContextMenu={!isMobile ? (e => onContextMenu(e, message)) : undefined}
+        onContextMenu={!isMobile ? (e => { if (touchRows && isTouchContextMenu(e)) { e.preventDefault(); return; } onContextMenu(e, message); }) : undefined}
         style={{
           padding: 'var(--layout-row-py, 11px) var(--layout-row-px, 14px)',
           cursor: 'pointer', background: bg, transition: 'background 0.1s',
           position: 'relative',
-          willChange: isMobile ? 'transform' : undefined,
+          willChange: touchRows ? 'transform' : undefined,
           boxShadow: (selected && !selectionMode && !isMobile)
             ? `inset 0 0 0 1px ${selectedColor}22`
             : undefined,
