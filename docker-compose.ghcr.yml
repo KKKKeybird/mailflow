@@ -80,6 +80,7 @@ services:
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       IMAP_MAX_PERSISTENT_PER_HOST: ${IMAP_MAX_PERSISTENT_PER_HOST:-}
+      GMAIL_IMAP_DIRECT_FALLBACK: ${GMAIL_IMAP_DIRECT_FALLBACK:-}
       # Outgoing SMTP: the EHLO name, and an X-Mailer header for hosts that require one (#877).
       SMTP_EHLO_NAME: ${SMTP_EHLO_NAME:-}
       SMTP_X_MAILER: ${SMTP_X_MAILER:-}
