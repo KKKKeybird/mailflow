@@ -19,7 +19,7 @@ import { pluginRegistry } from '../plugins/registry.js';
 import { PROVIDERS } from './providers.js';
 import { ensureFreshToken, clearChangedSinceIgnored, isServerLimitFailure } from './imapManager.js';
 import { fetchSnippetBatch, structureParts } from './imapManager.js';
-import { withFreshClient } from './imapManager.js';
+import { withFreshClient, gmailDirectRetry } from './imapManager.js';
 import { clearCarries, hasCarries, rememberDroppedRows } from './movedRowCarry.js';
 import { clearRefreshFailure, noteFreshToken, noteRefreshFailure, refreshFailureFor } from './accountErrorCode.js';
 import { refreshMicrosoftToken } from '../routes/oauth.js';
@@ -1248,6 +1248,80 @@ describe('persistentEligible', () => {
   });
   it('fails safe to eligible for an account not in the host list', () => {
     expect(persistentEligible(host, 'zz', 2)).toBe(true);
+  });
+});
+
+describe('Gmail direct TLS fallback', () => {
+  const account = { imap_host: 'imap.gmail.com', imap_port: 993, imap_tls: true };
+  const proxied = { proxy: 'http://proxy.example.test:8080' };
+  const reset = Object.assign(new Error('TLS connection closed'), { code: 'ECONNRESET' });
+
+  it('requires an opt-in and a Gmail IMAP TLS proxy transport failure', () => {
+    expect(gmailDirectRetry(account, proxied, reset, false, '1')).toBe(true);
+    expect(gmailDirectRetry(account, proxied, reset, false, undefined)).toBe(false);
+    expect(gmailDirectRetry(account, {}, reset, false, '1')).toBe(false);
+    expect(gmailDirectRetry({ ...account, imap_host: 'imap.example.test' }, proxied, reset, false, '1')).toBe(false);
+    expect(gmailDirectRetry({ ...account, imap_skip_tls_verify: true }, proxied, reset, false, '1')).toBe(false);
+    expect(gmailDirectRetry(account, proxied, reset, false, '127.0.0.1')).toBe(false);
+    expect(gmailDirectRetry(account, proxied, reset, false, '192.0.2.1')).toBe(false);
+  });
+
+  it('retries a wrapped upstream 502 but preserves policy, credentials and TLS errors', () => {
+    const proxyFailure = Object.assign(new Error('Failed to setup proxy connection'), {
+      _err: new Error('Invalid response from proxy: 502'),
+    });
+    expect(gmailDirectRetry(account, proxied, proxyFailure, false, '1')).toBe(true);
+    proxyFailure._err = new Error('Invalid response from proxy: 407');
+    expect(gmailDirectRetry(account, proxied, proxyFailure, false, '1')).toBe(false);
+    const denied = Object.assign(new Error('Proxy CONNECT failed'), { cause: new Error('Invalid response from proxy: 403') });
+    expect(gmailDirectRetry(account, proxied, denied, false, '1')).toBe(false);
+    expect(gmailDirectRetry(account, proxied, new Error('Authentication failed'), false, '1')).toBe(false);
+    expect(gmailDirectRetry(account, proxied, new Error('certificate has expired'), false, '1')).toBe(false);
+    const limited = Object.assign(new Error('Command failed'), { serverResponseCode: 'LIMIT' });
+    expect(gmailDirectRetry(account, proxied, new AggregateError([limited, reset]), false, '1')).toBe(false);
+    expect(gmailDirectRetry(account, proxied, reset, true, '1')).toBe(false);
+  });
+
+  it.each(['1', '8.8.8.8'])('closes a stalled direct TLS attempt and keeps verified Gmail TLS with setting %s', async setting => {
+    const mailbox = { ...baseAccount, ...account, id: 'gmail-direct-fallback-flow',
+      proxy_type: 'http', proxy_host: '127.0.0.1', proxy_port: 8080 };
+    const proxyClient = Object.assign(new EventEmitter(), { close: vi.fn(), connect: vi.fn().mockRejectedValue(reset) });
+    const stalledClient = Object.assign(new EventEmitter(), { close: vi.fn(), connect: vi.fn(() => new Promise(() => {})) });
+    const readyClient = Object.assign(new EventEmitter(), { usable: true, close: vi.fn(), connect: vi.fn().mockResolvedValue() });
+    const clients = [proxyClient, stalledClient, readyClient];
+    const attempts = [];
+    vi.useFakeTimers();
+    vi.stubEnv('GMAIL_IMAP_DIRECT_FALLBACK', setting);
+    getConnectionPolicy.mockResolvedValueOnce({ allowPrivateHosts: true, allowInsecureTls: true });
+    const addresses = setting === '1' ? ['8.8.8.8', '127.0.0.1', '1.1.1.1'] : ['1.1.1.1', '127.0.0.1', '8.8.8.8'];
+    resolveForConnection.mockResolvedValueOnce({ host: '127.0.0.1' })
+      .mockResolvedValueOnce({ addresses });
+    for (const client of clients) {
+      ImapFlow.mockImplementationOnce(function (config) {
+        attempts.push({ host: config.host, proxy: config.proxy, secure: config.secure, tls: config.tls });
+        return client;
+      });
+    }
+    try {
+      const connection = acquirePooledClient(mailbox);
+      const outcome = expect(connection).resolves.toBe(readyClient);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(attempts.map(attempt => attempt.host)).toEqual(['imap.gmail.com', '8.8.8.8']);
+      await vi.advanceTimersByTimeAsync(8000);
+      await outcome;
+      expect(attempts).toEqual([
+        { host: 'imap.gmail.com', proxy: 'http://127.0.0.1:8080/', secure: true, tls: { servername: 'imap.gmail.com', rejectUnauthorized: true } },
+        { host: '8.8.8.8', proxy: undefined, secure: true, tls: { servername: 'imap.gmail.com', rejectUnauthorized: true } },
+        { host: '1.1.1.1', proxy: undefined, secure: true, tls: { servername: 'imap.gmail.com', rejectUnauthorized: true } },
+      ]);
+      expect(proxyClient.close).toHaveBeenCalledOnce();
+      expect(stalledClient.close).toHaveBeenCalledOnce();
+      releasePooledClient(mailbox, readyClient);
+    } finally {
+      evictPool(mailbox.id);
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -4,6 +4,7 @@ import { FolderStatusMonitor, checkpointFolderStatus } from './folderStatus.js';
 import { extractImapError } from './imapError.js';
 import { recordUnfetchable, suppressedUids, clearUnfetchable, hasRealGap } from './unfetchableUids.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { isIPv4 } from 'node:net';
 import { ImapFlow } from 'imapflow';
 import { query } from './db.js';
 import { parseMessage, parseMailboxList, snippetFromBody, detectBulkFromParsedHeaders, ALIAS_FORWARDER_HEADERS, parseHeadersInput, headersToRawString, decodeMimeWords, enrichParsedMetadata, renderCalendarInvite, MAX_HEADER_FIELD } from './messageParser.js';
@@ -23,7 +24,7 @@ import { notifyNewMail } from './notifyNewMail.js';
 import { redactEmail } from '../utils/redact.js';
 import { adjustFolderCounts, resolveSpamFolder } from '../utils/mailUtils.js';
 import { getAccountAddresses } from './mailAccess.js';
-import { createPinnedLookup } from './hostValidation.js';
+import { createPinnedLookup, resolveForConnection, validateHostLiteral } from './hostValidation.js';
 import { resolveMailServer, proxyTargetHost } from './mailProxy.js';
 import { getConnectionPolicy } from './connectionPolicy.js';
 import { applyInboxRules, applyBlockList, newMailAlerts } from './inboxRules.js';
@@ -108,6 +109,49 @@ export async function dropBogusListPrefix(client, accountId, verdicts = listPref
   return drop;
 }
 
+const GMAIL_IMAP_HOST = 'imap.gmail.com';
+const gmailFallbackAddress = address => isIPv4(address) && !validateHostLiteral(address, { blockReserved: true });
+
+export function gmailDirectRetry(account, resolved, err, sawRefusal, setting) {
+  if (!setting || !resolved.proxy || sawRefusal || Number(account.imap_port) !== 993 ||
+      account.imap_host?.toLowerCase() !== GMAIL_IMAP_HOST || !account.imap_tls ||
+      account.imap_skip_tls_verify) return false;
+  if (setting !== '1' && !gmailFallbackAddress(setting)) return false;
+  const chain = new Set(err ? [err] : []);
+  for (const error of chain) {
+    for (const nested of [error._err, error.cause, ...(Array.isArray(error.errors) ? error.errors : [])]) {
+      if (nested) chain.add(nested);
+    }
+  }
+  const errors = [...chain];
+  if (errors.some(error => {
+    const detail = extractImapError(error);
+    const status = Number(error.statusCode ?? error.status);
+    return error.authenticationFailed || error.providerRefusing || isAuthFailure(detail)
+      || isConnectionRefusal(detail.replace(/\bconnect timeout\b/gi, 'timeout'))
+      || (status >= 400 && status < 500)
+      || /(?:proxy|connect).*\b4\d\d\b|certificate|not allowed by ruleset|proxy.*(?:denied|forbidden)/i.test(detail)
+      || /^(?:ERR_TLS_|CERT_|DEPTH_ZERO_|SELF_SIGNED_|UNABLE_TO_(?:VERIFY|GET_ISSUER))/.test(error.code || '');
+  })) return false;
+  return errors.some(error =>
+    ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'CONNECT_TIMEOUT'].includes(error.code) ||
+    /Proxy CONNECT failed|Invalid response from proxy: 50[234]|Proxy closed the connection before the tunnel|timeout|timed out|Client network socket disconnected before secure TLS connection was established/i.test(error.message || '')
+  );
+}
+
+async function resolveGmailDirectAddresses(setting) {
+  const preferred = setting === '1' ? [] : [setting];
+  try {
+    const direct = await raceTimeout(resolveForConnection(GMAIL_IMAP_HOST), 4000, 'Gmail fallback DNS');
+    const addresses = [...new Set([...preferred, ...(direct.addresses ?? []).filter(gmailFallbackAddress)])];
+    if (addresses.length) return addresses.slice(0, 3);
+  } catch (err) {
+    if (!preferred.length) throw err;
+  }
+  if (preferred.length) return preferred;
+  throw new Error('Gmail fallback has no validated IPv4 address');
+}
+
 // Connect a fresh ImapFlow client, with an IPv4 fallback for broken IPv6 (#382). autoSelectFamily
 // (set in makeClientCfg) already races the TCP connect and recovers when a family's TCP handshake
 // is dead or hangs — but it commits to whichever family wins the TCP race, so an IPv6 path that
@@ -119,7 +163,7 @@ export async function dropBogusListPrefix(client, accountId, verdicts = listPref
 async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
   const host = (account.imap_host || '').toLowerCase();
   let sawRefusal = false; // a provider refusal ('Connection not available' etc.) fired mid-attempt
-  const attempt = async (res, tag) => {
+  const attempt = async (res, tag, budget = timeoutMs) => {
     const client = new ImapFlow(makeClientCfg(account, res, cfgOpts));
     // Set immediately before we deliberately tear this client down, so the 'error' the
     // close itself emits is not reported as a failure. Abandoning a stalled attempt is the
@@ -144,7 +188,7 @@ async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
     // released the instant connect resolves, so it bounds the open RATE, not open connections.
     await hostConnectSem.acquire(host);
     try {
-      await raceTimeout(client.connect(), timeoutMs, tag);
+      await raceTimeout(client.connect(), budget, tag);
     } catch (err) {
       // close() (not logout()): forcefully destroys the socket and aborts the still-pending
       // connect left running by the race timeout — a graceful logout could itself hang on a
@@ -162,6 +206,23 @@ async function connectImapClient(account, resolved, cfgOpts, timeoutMs, label) {
   try {
     return await attempt(resolved, label);
   } catch (err) {
+    const directSetting = process.env.GMAIL_IMAP_DIRECT_FALLBACK?.trim();
+    if (gmailDirectRetry(account, resolved, err, sawRefusal, directSetting)) {
+      console.warn('Gmail IMAP proxy transport failed; trying the opted-in direct TLS fallback');
+      const addresses = await resolveGmailDirectAddresses(directSetting);
+      for (const [index, address] of addresses.entries()) {
+        try {
+          // A TCP connection can succeed even if the TLS handshake stalls. Give
+          // each candidate its own bounded attempt and retain Gmail's TLS name.
+          return await attempt({ host: address, servername: GMAIL_IMAP_HOST },
+            `${label} Gmail-direct-retry`, Math.min(timeoutMs, 8000));
+        } catch (retryErr) {
+          if (index < addresses.length - 1 && gmailDirectRetry(account, resolved, retryErr, sawRefusal, directSetting)) continue;
+          retryErr.proxyConnectRetried = true;
+          throw retryErr;
+        }
+      }
+    }
     // Let the proxy re-resolve/reconnect after a transient tunnel failure. Old
     // pinned-address callers can use another validated address, while hostname
     // targets are submitted unchanged. Keep the proxy, SNI and TLS policy.
