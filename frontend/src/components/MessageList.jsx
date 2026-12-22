@@ -14,7 +14,7 @@ import { useMobile, useCoarsePointer } from '../hooks/useMobile.js';
 import { isAccountInUnifiedInbox } from '../utils/unifiedInbox.js';
 import { shouldSyncFolder, folderSyncKey } from '../utils/folderSync.js';
 import { resolveThreadMessages } from '../utils/threadActions.js';
-import { keepDraftsApart } from '../utils/conversationActions.js';
+import { keepDraftsApart, snoozeCompanions } from '../utils/conversationActions.js';
 import { unreadDeltaByAccount } from '../utils/countSnapshots.js';
 import { createClaimQueue } from '../utils/listRefreshClaims.js';
 import ResumeStatus from './ResumeStatus.jsx';
@@ -2621,8 +2621,23 @@ function MailboxList() {
         const snoozedMsg = message;
         const untilIso = data;
         if (!untilIso) break;
+        // A thread row stands for the conversation's messages in this folder, some of which only
+        // the subject grouped with it (#923): the backend takes the reply chain by itself, and the
+        // rest go by id. Read before the row goes, while the cached thread still holds it.
+        const threadRow = isThreadListRow(snoozedMsg);
+        const threadId = snoozedMsg.thread_id || snoozedMsg.id;
+        const companionsRead = threadRow
+          ? resolveMessagesForThreadAction(snoozedMsg, { allowCache: true })
+            .then(list => snoozeCompanions(list, snoozedMsg).map(m => m.id))
+            .catch((err) => { console.warn('Snooze: could not read the conversation:', err.message); return []; })
+          : Promise.resolve([]);
+        const snoozeUnread = threadRow ? rowInboxUnread(snoozedMsg, true) : (snoozedMsg.is_read ? 0 : inboxShare(snoozedMsg));
+        // Held like the other actions (#860): a list fetched before the request lands still has the
+        // row, and showed it again until the next reload.
+        const snoozeHold = holdRemoval([snoozedMsg]);
         removeMessage(snoozedMsg.id, snoozedMsg);
-        if (!snoozedMsg.is_read) decrementUnread(snoozedMsg.account_id, inboxShare(snoozedMsg));
+        if (threadRow && expandedThreadId === threadId) setExpandedThreadId(null);
+        if (snoozeUnread > 0) decrementUnread(snoozedMsg.account_id, snoozeUnread);
         if (selectedIds.has(snoozedMsg.id)) {
           const next = new Set(selectedIds);
           next.delete(snoozedMsg.id);
@@ -2630,10 +2645,15 @@ function MailboxList() {
           if (next.size === 0) setSelectionModeActive(false);
         }
         addNotification({ title: t('message.snoozed.title'), body: snoozedMsg.subject || t('common.noSubject') });
-        api.snoozeMessage(snoozedMsg.id, untilIso).then(refreshCounts).catch(err => {
+        companionsRead.then(withIds => api.snoozeMessage(snoozedMsg.id, untilIso, withIds)).then(() => {
+          snoozeHold.settle();
+          if (threadRow) invalidateThreadCache(threadId);
+          return refreshCounts();
+        }).catch(err => {
           console.error('Snooze failed:', err.message);
+          snoozeHold.release();
           useStore.getState().restoreMessages([snoozedMsg]);
-          if (!snoozedMsg.is_read) incrementUnread(snoozedMsg.account_id, inboxShare(snoozedMsg));
+          if (snoozeUnread > 0) incrementUnread(snoozedMsg.account_id, snoozeUnread);
           addNotification({ title: t('message.snoozed.failTitle'), body: t('message.snoozed.failBody') });
         });
         break;
@@ -3135,6 +3155,7 @@ function MailboxList() {
           onToggleSelect={handleRowToggleSelect}
           onRangeSelect={handleRangeSelect}
           onModifierSelect={handleModifierSelect}
+          onAvatarClick={!isMobile ? handleAvatarClick : undefined}
           onLongPress={touchRows ? (id) => { setSelectionModeActive(true); toggleSelect(id); } : undefined}
           onExplainSpam={(msg) => setSpamExplainMessageId(msg.id)}
         />
@@ -5043,9 +5064,10 @@ function EmptyState({ folderSyncing, searchQuery, searching, searchError, unread
   );
 }
 
-function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onStarMessage, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onLongPress, onExplainSpam }) {
+function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedMessageId, selectedMid, selectedAcct, lastViewedMessageId, showAccount, isNarrow, onThreadClick, onThreadToggle, showMobileAvatars, showMessagePreviews, onSelect, onOpenWindow, onMarkRead, onStar, onStarMessage, onDelete, hoverQuickActions, hoverActionSet, onArchive, onSnooze, onContextMenu, onMove, onDragStart, isMobile, touchRows, swipeLeftAction, swipeRightAction, onSwipeLeft, onSwipeRight, isChecked, selectionMode, onToggleSelect, onRangeSelect, onModifierSelect, onAvatarClick, onLongPress, onExplainSpam }) {
   const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
+  const [avatarHovered, setAvatarHovered] = useState(false);
   const messageCount = message.message_count || 1;
   const unreadCount  = parseInt(message.unread_count) || 0;
 
@@ -5059,7 +5081,19 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
   // checkbox behaviour stays tied to hasAvatar (desktop only) — showAvatar only controls display,
   // so the mobile row keeps its own unread-dot/checkbox layout and the avatar is non-interactive.
   const showAvatar = hasAvatar || (isMobile && showMobileAvatars && !selectionMode);
-  const avatarAsCheckbox = hasAvatar && selectionMode;
+  // Like MessageRow: on desktop the avatar turns into a checkbox on hover and a click on it
+  // enters selection mode, so a thread can start a multi-select the same way a message can (#916).
+  const hasInteractiveAvatar = hasAvatar && !!onAvatarClick;
+  const avatarAsCheckbox = hasAvatar && (selectionMode || (hasInteractiveAvatar && avatarHovered));
+  const handleAvatarAreaClick = (e) => {
+    e.stopPropagation();
+    if (selectionMode) {
+      if (e.shiftKey && onRangeSelect) onRangeSelect(message.id);
+      else onToggleSelect(message.id);
+    } else if (onAvatarClick) {
+      onAvatarClick(message.id);
+    }
+  };
   // Identity-matched selection (parity with the flat MessageRow's isSelectedRow): a GTD sidebar
   // deep-link opens a different DB copy of the same mail, so match the head or any cached
   // sub-message on message_id, not just the raw id, or the inbox thread row won't light up.
@@ -5158,7 +5192,10 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
         {/* Avatar — morphs into a checkbox when in selection mode (desktop); display-only on mobile */}
         {showAvatar && (
           <div
-            onClick={selectionMode ? e => { e.stopPropagation(); onToggleSelect(message.id); } : undefined}
+            onClick={hasInteractiveAvatar || selectionMode ? handleAvatarAreaClick : undefined}
+            onMouseEnter={hasInteractiveAvatar ? () => setAvatarHovered(true) : undefined}
+            onMouseLeave={hasInteractiveAvatar ? () => setAvatarHovered(false) : undefined}
+            data-testid="thread-row-avatar"
             style={{
               width: isMobile ? 36 : 30, height: isMobile ? 36 : 30, borderRadius: '50%', flexShrink: 0,
               position: 'relative', overflow: 'hidden',
@@ -5170,7 +5207,7 @@ function ThreadRow({ message, isExpanded, threadMsgs, isLoadingThread, selectedM
               fontSize: 13, fontWeight: 600,
               color: avatarAsCheckbox ? (isChecked ? 'white' : 'var(--text-tertiary)') : 'white',
               marginTop: 1,
-              cursor: selectionMode ? 'pointer' : 'default',
+              cursor: selectionMode || hasInteractiveAvatar ? 'pointer' : 'default',
               transition: 'background 0.12s, border 0.12s',
               userSelect: 'none',
               boxSizing: 'border-box',

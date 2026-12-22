@@ -1537,10 +1537,10 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
       noop: vi.fn(async () => true),
       getMailboxLock: vi.fn().mockResolvedValue({ release: vi.fn() }),
       mailbox: { exists: 1, uidValidity: 100, highestModseq: 500n },
-      fetch: vi.fn(async function* () { yield { uid: 501 }; }),
+      fetch: vi.fn(async function* () { yield { uid: 501, seq: 1 }; }),
     };
     query.mockImplementation((sql) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) {
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) {
         return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       }
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
@@ -1608,7 +1608,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
       fetch: vi.fn(async function* () { yield { uid: 501 }; yield { uid: 502 }; }),
     };
     query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
       if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
       if (sql.includes('SELECT gtd_enabled, gtd_folders FROM email_accounts')) return Promise.resolve({ rows: [{ gtd_enabled: false, gtd_folders: {} }] });
@@ -1649,7 +1649,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
       fetch: vi.fn(async function* () { yield { uid: 501 }; }),
     };
     query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
       if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
       if (sql.includes('SELECT gtd_enabled, gtd_folders FROM email_accounts')) return Promise.resolve({ rows: [{ gtd_enabled: false, gtd_folders: {} }] });
@@ -1688,7 +1688,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
       fetch: vi.fn(async function* () {}),
     };
     query.mockImplementation((sql) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) {
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) {
         return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       }
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
@@ -1724,7 +1724,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
         fetch: vi.fn(async function* () {}),
       };
       query.mockImplementation((sql) => {
-        if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) {
+        if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) {
           return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '400' }] });
         }
         if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
@@ -1772,7 +1772,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
         fetch: vi.fn(async function* () { yield { uid: 501 }; }),
       };
       query.mockImplementation((sql) => {
-        if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) {
+        if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) {
           return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
         }
         if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
@@ -1823,7 +1823,7 @@ describe('syncMessages — empty local cache vs nonempty server (wiring)', () =>
         fetch: vi.fn(async function* () { yield { uid: 501 }; }),
       };
       query.mockImplementation((sql) => {
-        if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+        if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
         if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return Promise.resolve({ rows: [{ n: 0 }] });
         if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
         if (sql.includes('INSERT INTO messages')) return Promise.resolve({ rows: [{ id: 'x', is_new: true }] });
@@ -1864,7 +1864,7 @@ describe('syncMessages — unread_count recompute ordering (folder badge fix)', 
       };
       query.mockReset();
       query.mockImplementation((sql) => {
-        if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+        if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
         if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)') && !sql.includes('UPDATE folders')) return Promise.resolve({ rows: [{ n: 0 }] });
         if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
         if (sql.includes('INSERT INTO messages')) return Promise.resolve({ rows: [{ id: 'new-1', is_new: true }] });
@@ -3354,6 +3354,17 @@ describe('syncFolders pruning', () => {
     expect(del[1]).toEqual(['acct-1', ['INBOX', 'Projects-Renamed', 'Projects-Renamed/Sub']]);
   });
 
+  // #914: QQ Mail lists its "Other folders" parent as \NoSelect. Attributes are case-insensitive.
+  it.each(['\\Noselect', '\\NoSelect', '\\NOSELECT', '\\NonExistent', '\\nonexistent'])('stores a folder listed with %s as not selectable', async (attr) => {
+    const client = { list: vi.fn().mockResolvedValue([
+      { path: 'INBOX', name: 'INBOX', delimiter: '/', flags: new Set(['\\HasNoChildren']) },
+      { path: 'Parent', name: 'Parent', delimiter: '/', flags: new Set([attr, '\\HasChildren']) },
+    ]) };
+    await ImapManager.prototype.syncFolders.call({}, account, client);
+    const inserts = query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO folders (account_id, path, name, delimiter, special_use, no_select)'));
+    expect(inserts.map(([, p]) => [p[1], p[5]])).toEqual([['INBOX', false], ['Parent', true]]);
+  });
+
   it('never prunes on an empty LIST response', async () => {
     const client = { list: vi.fn().mockResolvedValue([]) };
     await ImapManager.prototype.syncFolders.call({}, account, client);
@@ -4237,6 +4248,40 @@ describe('Gmail label memberships (#418)', () => {
     const written = query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO unfetchable_uids'));
     expect(written.some(([, params]) => params[2].map(Number).includes(17))).toBe(true);
   });
+  // #920 review: the run that writes a refused message off logged it twice, once from
+  // noteUnfetchable ("giving up on UID") and once as the skip. One message, one line.
+  for (const [attempts, writtenOff] of [[3, true], [1, false]]) {
+    it(`logs one line for a refused message${writtenOff ? ' that this run writes off' : ' still below the write-off'}`, async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      serverUids = Array.from({ length: 30 }, (_, k) => k + 1);
+      const base = query.getMockImplementation();
+      query.mockImplementation(async (sql, params) => (sql.includes('INSERT INTO unfetchable_uids')
+        ? { rows: params[2].map(uid => ({ uid, attempts })) } : base(sql, params)));
+      ImapFlow.mockImplementation(function () {
+        const client = clientFor('INBOX');
+        const fetchAll = client.fetch;
+        client.fetch = vi.fn(function (range, ...rest) {
+          if (!range.includes(':') && range.split(',').map(Number).includes(17)) {
+            return (async function* () {
+              if (range) throw new Error('Some messages could not be FETCHed (Failure)');
+              yield null;
+            })();
+          }
+          return fetchAll(range, ...rest);
+        });
+        return client;
+      });
+      const pending = ImapManager.prototype.backfillMessages.call(manager(), acct, 'INBOX');
+      await vi.runAllTimersAsync();
+      await pending;
+      const about17 = warn.mock.calls.map(c => String(c[0])).filter(m => /UID 17\b/.test(m));
+      expect(about17).toHaveLength(1);
+      expect(about17[0]).toMatch(/^Backfill skipping UID 17 in .*: the server refused it 3 times \(Some messages could not be FETCHed/);
+      if (writtenOff) expect(about17[0]).toMatch(/; giving up on it after 3 attempts, not counted as missing for the next 7 days$/);
+      else expect(about17[0]).not.toMatch(/giving up/);
+    });
+  }
   // Throttling or a dropped connection says nothing about the message a FETCH named: it must not
   // count toward writing that message off, and a run that cannot get through ends instead.
   // Dovecot's default for a corrupt message (imap_fetch_failure disconnect-immediately) drops the
@@ -4519,7 +4564,9 @@ describe('backfill optional metadata fallback', () => {
   it('never invents rows for unfetchable UIDs or accepts unrequested/duplicate responses', async () => {
     const client = { fetch: vi.fn(async function* () { yield {uid:1}; yield {uid:1}; yield {uid:99}; }) };
     expect(await collect(fetchBackfillBatch(client,[1,2],query))).toEqual([1]);
-    expect(client.fetch).toHaveBeenCalledTimes(2);
+    expect(client.fetch).toHaveBeenCalledTimes(3);
+    // The last request reads only the header block, with BODY.PEEK (imapflow's headers: true).
+    expect(client.fetch.mock.calls[2]).toEqual(['2',{uid:true,flags:true,internalDate:true,size:true,headers:true},{uid:true}]);
   });
   it('propagates transport failure rather than declaring a partial batch complete', async () => {
     const client = { fetch: vi.fn(async function* () { yield {uid:1}; throw new Error('Disconnected'); }) };
@@ -5101,7 +5148,7 @@ describe('ingest paths pass isBulk to computeThreadId (#649)', () => {
       fetch: vi.fn(async function* () { yield { uid: 5 }; }),
     };
     query.mockImplementation(async (sql) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return { rows: [{ uid_validity: 100, highest_modseq: '500' }] };
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return { rows: [{ uid_validity: 100, highest_modseq: '500' }] };
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)')) return { rows: [{ n: 0 }] };
       if (sql.includes('COALESCE(MAX(uid), 0)')) return { rows: [{ max_uid: 0 }] };
       if (sql.includes('SELECT gtd_enabled, gtd_folders FROM email_accounts')) return { rows: [{ gtd_enabled: false, gtd_folders: {} }] };
@@ -7753,7 +7800,7 @@ describe('syncMessages — tells the client when a Drafts folder gained rows', (
     };
     query.mockReset();
     query.mockImplementation((sql) => {
-      if (sql.includes('SELECT uid_validity, highest_modseq FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
+      if (sql.includes('SELECT uid_validity, highest_modseq, notify_from_uid, notify_uid_validity FROM folders')) return Promise.resolve({ rows: [{ uid_validity: 100, highest_modseq: '500' }] });
       if (sql.includes('COUNT(*) FILTER (WHERE is_read = false)') && !sql.includes('UPDATE folders')) return Promise.resolve({ rows: [{ n: 0 }] });
       if (sql.includes('COALESCE(MAX(uid), 0)')) return Promise.resolve({ rows: [{ max_uid: 0 }] });
       if (sql.includes('INSERT INTO messages')) return Promise.resolve({ rows: [{ id: 'draft-row', is_new: isNew }] });

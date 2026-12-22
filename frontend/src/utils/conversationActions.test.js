@@ -22,6 +22,8 @@ const {
   conversationSpamTargets,
   groupConversationMessagesByAccount,
   newestSnoozeTarget,
+  snoozeCompanions,
+  SNOOZE_WITH_MAX,
   keepDraftsApart,
 } = await import('./conversationActions.js');
 
@@ -87,6 +89,30 @@ describe('conversation action targets', () => {
 
     assert.equal(newestSnoozeTarget(messages)?.id, 'newer');
     assert.equal(newestSnoozeTarget([message('sent-only', { folder: 'Sent' })]), null);
+  });
+
+  it('sends along the target\'s folder-mates in its account, never drafts or other folders (#923)', () => {
+    const target = message('newer', { date: '2026-07-26T11:00:00Z' });
+    const messages = [
+      message('older', { date: '2026-07-26T08:00:00Z' }),
+      message('sent', { folder: 'Sent', date: '2026-07-26T09:00:00Z' }),
+      message('draft', { is_draft: true, date: '2026-07-26T10:00:00Z' }),
+      message('other-account', { account_id: 'account-b', date: '2026-07-26T10:30:00Z' }),
+      target,
+    ];
+    assert.deepEqual(snoozeCompanions(messages, target).map(item => item.id), ['older']);
+    assert.deepEqual(snoozeCompanions(messages, null), []);
+  });
+
+  it('sends at most SNOOZE_WITH_MAX companions, the newest, so a huge row still snoozes', () => {
+    const base = Date.parse('2026-07-01T00:00:00Z');
+    const messages = Array.from({ length: 700 }, (_, i) => message(`m${i}`, { date: new Date(base + i * 60000).toISOString() }));
+    const target = messages.at(-1);
+    const companions = snoozeCompanions(messages, target);
+    assert.equal(companions.length, SNOOZE_WITH_MAX);
+    assert.equal(SNOOZE_WITH_MAX, 500);
+    assert.equal(companions[0].id, 'm199');
+    assert.equal(companions.at(-1).id, 'm698');
   });
 });
 

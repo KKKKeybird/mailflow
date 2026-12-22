@@ -1160,13 +1160,17 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
       case 'snooze':
         if (data) {
           const snoozedMsg = message;
+          // Held like the other actions (#860), so a list fetched before the request lands cannot
+          // show the message again.
+          const snoozeHold = holdRemoval([snoozedMsg]);
           advanceSelectionAfterRemoval(snoozedMsg.id);
                     removeMessage(snoozedMsg.id, { ...snoozedMsg, __list_kind: 'message', __list_thread: snoozedMsg.__list_thread || snoozedMsg.thread_id, message_count: undefined, unread_count: undefined });
           closeWindowIfWindowed();
           if (!snoozedMsg.is_read) decrementUnread(snoozedMsg.account_id, inboxShare(snoozedMsg));
           addNotification({ title: t('message.snoozed.title'), body: snoozedMsg.subject || t('common.noSubject') });
-          api.snoozeMessage(snoozedMsg.id, data).then(refreshCounts).catch(err => {
+          api.snoozeMessage(snoozedMsg.id, data).then(() => { snoozeHold.settle(); return refreshCounts(); }).catch(err => {
             console.error('Snooze failed:', err.message);
+            snoozeHold.release();
             useStore.getState().restoreMessages([snoozedMsg]);
             if (!snoozedMsg.is_read) incrementUnread(snoozedMsg.account_id, inboxShare(snoozedMsg));
             addNotification({ title: t('message.snoozed.failTitle'), body: t('message.snoozed.failBody') });
@@ -1670,22 +1674,24 @@ export default function MessagePane({ windowMessageId = null, onWindowClose = nu
             <div style={{ flex: 1, minWidth: 0 }}>
               {isMobile ? (
                 <>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {/* The sender rows wrap, breaking inside a long address if they must, so the
+                      whole name and address show on a narrow screen (#882). */}
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>
                     {message.from_name || message.from_email}
                   </div>
                   {message.from_name && (
-                    <div style={{ fontSize: 12, color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>
                       {message.from_email}
                     </div>
                   )}
                   {body?.senderEmail && (
-                    <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 2, overflowWrap: 'anywhere' }}>
                       <span>{t('message.via')} </span>
                       <span style={{ color: 'var(--text-secondary)' }}>{body.senderName ? `${body.senderName} <${body.senderEmail}>` : body.senderEmail}</span>
                     </div>
                   )}
                   {body?.forwardedFromEmail && (
-                    <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 2, overflowWrap: 'anywhere' }}>
                       <span>{t('message.forwardedFrom', { service: body.forwardedVia })} </span>
                       <span style={{ color: 'var(--text-secondary)' }}>{body.forwardedFromName ? `${body.forwardedFromName} <${body.forwardedFromEmail}>` : body.forwardedFromEmail}</span>
                     </div>
