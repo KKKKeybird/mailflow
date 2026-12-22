@@ -1,8 +1,8 @@
 import { useStore } from '../store/index.js';
 import { api } from './api.js';
 import { normalizeConversation, newestConversationMessage } from './conversation.js';
-import { conversationActionIds, conversationSpamTargets, newestSnoozeTarget, keepDraftsApart } from './conversationActions.js';
-import { setPendingDelete, setCompletedDelete, clearDeleteGuard, clearPendingDelete } from './pendingDeletes.js';
+import { conversationActionIds, conversationSpamTargets, newestSnoozeTarget, snoozeCompanions, keepDraftsApart } from './conversationActions.js';
+import { setPendingDelete, setCompletedDelete, clearDeleteGuard, clearPendingDelete, holdRemoval } from './pendingDeletes.js';
 import { archiveTargetsForFolder } from './threadedArchive.js';
 import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from './undoableAction.js';
 import { inboxMoveDelta, inboxShare } from './inboxBadge.js';
@@ -89,12 +89,16 @@ export function runThreadAction({ messages, destination = null, commit, resolve,
   const badge = targets.map(message => [message.account_id, destination
     ? inboxMoveDelta(message, destination)
     : -inboxShare(message, message.is_read ? 0 : 1)]);
+  // A caller with guards of its own (delete) passes onRemove; every other action is held as the
+  // list's own actions are (#860), so a list fetched just before the removal cannot show it again.
+  const hold = onRemove ? null : holdRemoval(targets);
   const store = useStore.getState();
   targets.forEach(message => store.removeMessage(message.id));
   badge.forEach(([accountId, delta]) => store.adjustUnread(accountId, delta, { undoable: true }));
   onRemove?.(targets);
 
   const restore = () => {
+    hold?.release();
     const state = useStore.getState();
     state.restoreMessages(targets);
     badge.forEach(([accountId, delta]) => state.adjustUnread(accountId, -delta));
@@ -112,6 +116,7 @@ export function runThreadAction({ messages, destination = null, commit, resolve,
       const resolved = resolve ? ((flushing && await early) || await resolve(targets)) : null;
       const live = resolve ? normalizeConversation(resolved) : targets;
       await commit(live.length ? live : targets);
+      hold?.settle();
     } catch (err) {
       console.error('Thread action failed:', err);
       restore();
@@ -282,16 +287,19 @@ export function spamThread(messages, { t, addNotification, accounts = [], fetchT
   });
 }
 
-// Snooze takes the newest inbox message rather than the thread: the others are already
-// filed or sent, and re-delivering them would duplicate the conversation on return.
+// Snooze takes the conversation's inbox messages rather than the thread: the others are already
+// filed or sent, and re-delivering them would duplicate the conversation on return. The newest is
+// the one acted on; the backend adds its reply chain, and the others shown with it go by id (#923).
 export function snoozeThread(messages, until, { t, addNotification, accountId, beforeRemove }) {
-  const target = newestSnoozeTarget(inAccount(messages, accountId));
+  const scoped = inAccount(messages, accountId);
+  const target = newestSnoozeTarget(scoped);
   if (!target) return false;
+  const companions = snoozeCompanions(scoped, target);
   return runThreadAction({
-    messages: [target],
+    messages: [target, ...companions],
     addNotification,
     beforeRemove,
-    commit: async (list) => { await api.snoozeMessage(list[0].id, until); },
+    commit: async () => { await api.snoozeMessage(target.id, until, companions.map(message => message.id)); },
     notification: {
       title: t('message.snoozed.conversationTitle'),
       body: subjectOf([target], t),

@@ -3,7 +3,7 @@
 ## Ownership and baseline
 
 Repository: `KKKKeybird/mailflow`; maintained branch: `main`; upstream: `maathimself/mailflow`.
-Current upstream baseline: `v4.7.0`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
+Current upstream baseline: `v4.8.0`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
 
 ## Sync policy
 
@@ -190,3 +190,9 @@ Merged v4.6.1 with upstream ancestry. This patch caps oversized mail headers, ke
 Merged the stable tag with both histories preserved. Upstream pools folder-count sessions and replaces connections nearing token expiry. The fork retains short per-folder proxy leases, early INBOX count updates and idle-only Gmail probes. Purelymail uses a fresh connection for folder counts. Slow image retries retain the bounded cache for image references.
 
 The sender row tree continues to drive the list, including the new touch gestures and conversation star actions. Keep migration `0084_email_accounts_sieve` under its full filename. The sender-grouping benchmark and CI use v4.7.0.
+
+## Integration: v4.8.0
+
+Keep the sender row tree and pass the row context when removing a snoozed conversation. Thread avatars support desktop selection. First-sync UID filtering runs after spam and rule filtering so push and webhook notifications share the same eligible messages. Gmail IMAP direct fallback remains opt-in.
+
+The v4.8.0 benchmark and CI use the upstream tag. Migrations `0085_folders_notify_from_uid` and `0086_snoozed_messages_group` bring the total from 90 to 92. Android CI compiles and tests both distribution flavors. The signed GitHub APK keeps the fork updater. Both GitHub and Play bundles use the existing release signing configuration.

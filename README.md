@@ -1,6 +1,6 @@
 # MailFlow sender-grouping fork
 
-这是 [KKKKeybird/mailflow](https://github.com/KKKKeybird/mailflow) 独立维护的 fork，基于上游 **v4.7.0**，保留按发件人折叠收件箱及索引查询性能优化。它不是上游官方版本。功能操作与边界见 [发件人折叠说明](docs/sender-grouping.md)，维护、同步与验证流程见 [fork 维护说明](docs/fork-maintenance.md)。 升级本版前请阅读 [v4.4.0 升级说明](docs/upgrading-v4.4.0.md)。
+这是 [KKKKeybird/mailflow](https://github.com/KKKKeybird/mailflow) 独立维护的 fork，基于上游 **v4.8.0**，保留按发件人折叠收件箱及索引查询性能优化。它不是上游官方版本。功能操作与边界见 [发件人折叠说明](docs/sender-grouping.md)，维护、同步与验证流程见 [fork 维护说明](docs/fork-maintenance.md)。 升级本版前请阅读 [v4.4.0 升级说明](docs/upgrading-v4.4.0.md)。
 
 在收件箱的邮件菜单选择 **Group emails from this sender（按此发件人折叠）**，不同主题的邮件会合并成一个可展开的发件人分组；偏好保存到服务器并在设备间同步，原有会话模式、邮件操作和未读过滤继续可用。
 
@@ -724,7 +724,7 @@ MailFlow remains a self-hosted web app, but the repository includes native wrapp
 - On first launch, the native wrapper prompts for the MailFlow server URL, such as `https://mail.your-domain.com`, stores it locally, and connects to that server.
 - Native package sources live under `frontend/packages`.
 
-Prebuilt apps for Windows, macOS, Linux and Android are attached to each [GitHub release](https://github.com/maathimself/mailflow/releases/latest). To build them yourself from source:
+Prebuilt apps for Windows, macOS, Linux and Android are attached to each [fork release](https://github.com/KKKKeybird/mailflow/releases/latest). For Android, install the signed GitHub APK to receive updates from this fork. The Google Play build disables the in-app updater. To build from source:
 
 ```bash
 cd frontend
@@ -747,6 +747,8 @@ MailFlow is free and open source, and built and maintained by one person. Sponso
 
 <a href="https://github.com/Samuarcher" title="Samuarcher"><img src="https://avatars.githubusercontent.com/u/3508826?s=192&amp;u=b51d075a84fc497706806bb220253de08683bf1c&amp;v=4" width="48" height="48" alt="Samuarcher" style="border-radius:50%;margin:4px"></a>
 <a href="https://github.com/GabrielNatucci" title="GabrielNatucci"><img src="https://avatars.githubusercontent.com/u/95428236?s=192&amp;u=1ce0da80c47a676c46fa6e2e22806ab2dc16b870&amp;v=4" width="48" height="48" alt="GabrielNatucci" style="border-radius:50%;margin:4px"></a>
+<a href="https://github.com/philweber" title="philweber"><img src="https://avatars.githubusercontent.com/u/1858352?s=192&amp;u=e29467571ace97634ed0c00f39e30bbb16d84266&amp;v=4" width="48" height="48" alt="philweber" style="border-radius:50%;margin:4px"></a>
+<a href="https://github.com/euklid123" title="euklid123"><img src="https://avatars.githubusercontent.com/u/68469912?s=192&amp;u=348cde708f1ec860b85ff6d762e4dc0434792a75&amp;v=4" width="48" height="48" alt="euklid123" style="border-radius:50%;margin:4px"></a>
 
 #### Past supporters
 
