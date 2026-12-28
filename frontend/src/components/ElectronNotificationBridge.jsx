@@ -186,28 +186,39 @@ export default function ElectronNotificationBridge() {
       return payload?.message || state.messages.find((item) => item.id === payload?.messageId) || null;
     };
 
-    const openMessageFromPayload = (payload) => {
-      const messageId = payload?.messageId;
-      if (!messageId) return null;
-
-      const folder = payload.folder || 'INBOX';
-      const message = getPayloadMessage(payload);
+    let openRequest = 0;
+    const openMessageFromPayload = async (payload) => {
+      const { messageId, accountId } = payload;
       const state = useStore.getState();
+      if (!messageId || state.isLocked || !state.user) return;
+      const request = ++openRequest;
+      // Capture the row before account navigation clears both the list and thread cache.
+      const matches = row => row?.id === messageId && row.account_id && !row.sender_group && (!accountId || row.account_id === accountId);
+      const cached = state.messages.find(matches);
+      const snapshot = payload.message;
+      const knownAccount = state.accounts.some(a => a.id === snapshot?.account_id);
+      let message = cached || (knownAccount && matches(snapshot) ? snapshot : null);
+      if (!message) {
+        // Some native alerts carry only an id or a partial WebSocket summary.
+        try {
+          message = await api.resolveMessage(messageId, accountId);
+        } catch {
+          return;
+        }
+        const current = useStore.getState();
+        if (!matches(message) || request !== openRequest || current.isLocked ||
+            current.user?.id !== state.user.id || current.messagesRefreshToken !== state.messagesRefreshToken ||
+            current.selectedMessageId !== state.selectedMessageId || current.searchQuery !== state.searchQuery ||
+            current.showContacts !== state.showContacts) return;
+      }
 
       setSearchQuery('');
-      if (payload.accountId) {
-        setSelectedAccount(payload.accountId, folder);
-      }
-
-      if (message && !state.messages.some((item) => item.id === message.id)) {
-        useStore.setState((current) => ({
-          messages: [{ ...message, account_id: message.account_id || payload.accountId }, ...current.messages],
-        }));
-      }
-
+      setSelectedAccount(message.account_id, message.folder || payload.folder || 'INBOX');
+      // Like a web deep link, keep the reader independent of the first list page.
+      // A refresh may return a sender group, a newer thread head or a filtered page.
+      useStore.getState().setThreadMessages(`__dl_${messageId}`, [message]);
+      setSelectedMessage(messageId);
       window.dispatchEvent(new CustomEvent('mailflow:refresh'));
-      window.setTimeout(() => setSelectedMessage(messageId), 0);
-      return message;
     };
 
     const normalizeAddressList = (value) => {
@@ -271,7 +282,7 @@ export default function ElectronNotificationBridge() {
         }
 
         if (action === 'open-message') {
-          openMessageFromPayload(payload);
+          await openMessageFromPayload(payload);
           return;
         }
 
@@ -357,6 +368,7 @@ export default function ElectronNotificationBridge() {
     window.addEventListener('mailflow:native-actions-ready', drainInjectedActions);
     window.addEventListener('message', handleNativeMessage);
     return () => {
+      openRequest++;
       window.removeEventListener('mailflow:native-action', handleNativeAction);
       window.removeEventListener('mailflow:native-actions-ready', drainInjectedActions);
       window.removeEventListener('message', handleNativeMessage);

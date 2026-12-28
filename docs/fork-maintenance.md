@@ -3,7 +3,7 @@
 ## Ownership and baseline
 
 Repository: `KKKKeybird/mailflow`; maintained branch: `main`; upstream: `maathimself/mailflow`.
-Current upstream baseline: `v4.8.0`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
+Current upstream baseline: `v4.8.1`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
 
 ## Sync policy
 
@@ -196,3 +196,9 @@ The sender row tree continues to drive the list, including the new touch gesture
 Keep the sender row tree and pass the row context when removing a snoozed conversation. Thread avatars support desktop selection. First-sync UID filtering runs after spam and rule filtering so push and webhook notifications share the same eligible messages. Gmail IMAP direct fallback remains opt-in.
 
 The v4.8.0 benchmark and CI use the upstream tag. Migrations `0085_folders_notify_from_uid` and `0086_snoozed_messages_group` bring the total from 90 to 92. Android CI compiles and tests both distribution flavors. The signed GitHub APK keeps the fork updater. Both GitHub and Play bundles use the existing release signing configuration.
+
+## Integration: v4.8.1
+
+This security release restricts first-time SSO matching to confirmed usernames. Keep migration `0087_users_username_confirmed` under its full name (92 to 93 migrations). Review the [upstream SSO upgrade guidance](https://github.com/maathimself/mailflow/releases/tag/v4.8.1) before enabling username-based matching. The list benchmark and CI use v4.8.1.
+
+Android and Electron notification opens now retain the selected message in the same deep-link cache used by the web app. Folder navigation clears the old cache first. A refreshed page may omit the selected message due to sender grouping, threading or filters. The reader must remain open without inserting an extra row into that page.
