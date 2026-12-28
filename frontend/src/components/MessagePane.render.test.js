@@ -1617,3 +1617,81 @@ describe('List first back bar', () => {
     assert.equal(backButton(), undefined);
   });
 });
+
+test('Android notification stays readable when the refreshed list omits its message', async () => {
+  const Bridge = (await import('./ElectronNotificationBridge.jsx')).default;
+  const saved = useStore.getState();
+  const originalResolve = api.resolveMessage;
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const phone = createRoot(container);
+  const tap = (id, message) => window.dispatchEvent(new CustomEvent('mailflow:native-action', {
+    detail: { action: 'open-message', id, accountId: 'acct', messageId: MSG_A.id, message },
+  }));
+  dom.window.innerWidth = 375;
+  globalThis.requestAnimationFrame ??= window.requestAnimationFrame.bind(window);
+  globalThis.cancelAnimationFrame ??= window.cancelAnimationFrame.bind(window);
+  window.mailflowNative = { platform: 'android' };
+  try {
+    await React.act(async () => {
+      useStore.getState().setSelectedAccount(null);
+      phone.render(React.createElement(React.Fragment, null,
+        React.createElement(Bridge), React.createElement(MessagePane)));
+    });
+    await React.act(async () => {
+      tap('tap1', MSG_A);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    assert.match(container.textContent, /First/);
+    await React.act(async () => { useStore.getState().setMessages([MSG_B]); });
+    assert.match(container.textContent, /First/);
+    assert.deepEqual(useStore.getState().messages.map(m => m.id), ['b2']);
+
+    // Navigating clears the list even if the target was already in it.
+    await React.act(async () => {
+      useStore.getState().setMessages([MSG_A]);
+      tap('tap2');
+    });
+    assert.match(container.textContent, /First/);
+    assert.equal(useStore.getState().selectedMessageId, MSG_A.id);
+
+    // Cold start with no cached row: resolve within the notification account.
+    const lookups = [];
+    api.resolveMessage = async (...args) => { lookups.push(args); return MSG_A; };
+    await React.act(async () => {
+      useStore.getState().setSelectedAccount(null);
+      tap('cold');
+    });
+    assert.deepEqual(lookups, [['a1', 'acct']]);
+    assert.match(container.textContent, /First/);
+    assert.equal(useStore.getState().selectedAccountId, 'acct');
+
+    api.resolveMessage = async () => ({ ...MSG_A, account_id: 'other' });
+    await React.act(async () => {
+      useStore.getState().setSelectedAccount(null);
+      tap('wrong-account');
+    });
+    assert.equal(useStore.getState().selectedMessageId, null);
+
+    // A late lookup for an ID-only action cannot replace a later selection.
+    let complete;
+    api.resolveMessage = () => new Promise(resolve => { complete = resolve; });
+    await React.act(async () => {
+      useStore.getState().setSelectedAccount(null);
+      tap('tap3');
+    });
+    await React.act(async () => {
+      useStore.getState().setMessages([MSG_B]);
+      useStore.getState().setSelectedMessage(MSG_B.id);
+      complete(MSG_A);
+    });
+    assert.equal(useStore.getState().selectedMessageId, MSG_B.id);
+    assert.match(container.textContent, /Second/);
+  } finally {
+    api.resolveMessage = originalResolve;
+    await React.act(async () => { phone.unmount(); useStore.setState(saved); });
+    delete window.mailflowNative;
+    container.remove();
+    dom.window.innerWidth = 1024;
+  }
+});
