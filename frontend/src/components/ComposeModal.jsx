@@ -40,7 +40,7 @@ import {
   readPastedRecipientText,
 } from '../utils/recipientInput.js';
 import { resolveSignatureEnabled } from '../utils/composeSignature.js';
-import { undoWindowMs, trackHeldSend, reopenCompose, sendErrorText } from '../utils/heldSend.js';
+import { undoWindowMs, trackHeldSend, reopenCompose, sendErrorText, SEND_UNCONFIRMED } from '../utils/heldSend.js';
 import { openSentMessage } from '../utils/openSentMessage.js';
 import { aiReplyAvailable, loadReplyConversation, buildReplyPrompt, MAX_INSTRUCTION_CHARS } from '../utils/aiReply.js';
 import { frameGeometry } from '../utils/frameGeometry.js';
@@ -1415,6 +1415,9 @@ export default function ComposeModal() {
       }
       reportSent(sendResult);
     } catch (err) {
+      // It may have gone out (#939). The server answers this key the same way from now on, so a
+      // retry can't send a second copy; pressing Send again after checking Sent is a new send.
+      if (err?.code === SEND_UNCONFIRMED) idempotencyKeyRef.current = null;
       setError(sendErrorText(err, t));
       sendingRef.current = false;
       setSending(false);
@@ -3526,9 +3529,20 @@ export default function ComposeModal() {
         ) : null}
       </div>
 
+      {/* Send errors get their own row: the unconfirmed-send text is two sentences and
+          would be squeezed into a narrow column between Send and the priority picker. */}
+      {error && (
+        <div style={{
+          padding: '8px 14px 0', borderTop: '1px solid var(--border-subtle)', flexShrink: 0,
+          fontSize: 12, lineHeight: 1.45, color: 'var(--red)',
+        }}>
+          {error}
+        </div>
+      )}
+
       {/* Footer */}
       <div style={{
-        padding: '10px 14px', borderTop: '1px solid var(--border-subtle)',
+        padding: '10px 14px', borderTop: error ? 'none' : '1px solid var(--border-subtle)',
         display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0,
       }}>
         {/* Split Send button: the chevron opens Send later (design 5.1, 5.4). */}
@@ -3604,8 +3618,6 @@ export default function ComposeModal() {
         )}
         {plaintextEmail && renderSignatureToggle()}
         {plaintextEmail && <PluginSlot name="compose-actions" ctx={composerPluginContext} />}
-
-        {error && <span style={{ fontSize: 12, color: 'var(--red)', flex: 1 }}>{error}</span>}
 
         <select
           value={priority}
