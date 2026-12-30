@@ -283,6 +283,19 @@ async function loadForwardContent({ row, account, imapManager }) {
   };
 }
 
+// The id of this rule's forward of the same message stored under another row: same account,
+// Message-ID and sender, and the same date (within a second) or subject. Some senders reuse a
+// Message-ID, so the sender and one more field must agree. The date is the server's arrival date,
+// which a mailbox migration often resets, so the subject also counts. Used inside a query that
+// defines src (rfc, date, sender, subject) and binds $1 rule id, $2 message row id, $3 account id.
+const SAME_MESSAGE_FORWARD = `
+  SELECT p.id FROM inbox_rule_forwards p, src
+   WHERE src.rfc IS NOT NULL
+     AND p.rule_id = $1 AND p.account_id = $3 AND p.rfc_message_id = src.rfc AND p.message_id <> $2
+     AND p.message_from IS NOT DISTINCT FROM src.sender
+     AND (abs(extract(epoch FROM (p.message_date - src.date))) <= 1
+          OR p.message_subject IS NOT DISTINCT FROM src.subject)`;
+
 export async function forwardRuleMessage({
   ruleId,
   message,
@@ -298,19 +311,32 @@ export async function forwardRuleMessage({
     return 'loop';
   }
 
+  // A message stored again under a new row id (the server renumbered the folder, or a setup backup
+  // was restored) is still the message this rule already forwarded (#940). The reservation keeps
+  // the message's own identity (SAME_MESSAGE_FORWARD), and none is made while this rule holds one
+  // for the same message under another row. Without a Message-ID only the row id counts.
   const reserved = await query(
-    `INSERT INTO inbox_rule_forwards (rule_id, message_id)
-     VALUES ($1, $2)
+    `WITH src AS (
+       SELECT message_id AS rfc, date, lower(from_email) AS sender, subject FROM messages WHERE id = $2 AND account_id = $3
+     )
+     INSERT INTO inbox_rule_forwards (rule_id, message_id, account_id, rfc_message_id, message_date, message_from, message_subject)
+     SELECT $1, $2, $3, src.rfc, src.date, src.sender, src.subject FROM (SELECT 1) one LEFT JOIN src ON true
+     WHERE NOT EXISTS (${SAME_MESSAGE_FORWARD})
      ON CONFLICT (rule_id, message_id) DO NOTHING
      RETURNING id`,
-    [ruleId, message.id]
+    [ruleId, message.id, account.id]
   );
   if (!reserved.rows.length) {
     const existing = await query(
-      `SELECT status
-       FROM inbox_rule_forwards
-       WHERE rule_id = $1 AND message_id = $2`,
-      [ruleId, message.id]
+      `WITH src AS (
+         SELECT message_id AS rfc, date, lower(from_email) AS sender, subject FROM messages WHERE id = $2 AND account_id = $3
+       )
+       SELECT status
+       FROM inbox_rule_forwards f
+       WHERE f.rule_id = $1 AND (f.message_id = $2 OR f.id IN (${SAME_MESSAGE_FORWARD}))
+       ORDER BY (status = 'sent') DESC
+       LIMIT 1`,
+      [ruleId, message.id, account.id]
     );
     if (existing.rows[0]?.status === 'sent') return 'duplicate';
     throw new Error('Forward delivery pending');

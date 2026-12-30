@@ -3,7 +3,7 @@
 ## Ownership and baseline
 
 Repository: `KKKKeybird/mailflow`; maintained branch: `main`; upstream: `maathimself/mailflow`.
-Current upstream baseline: `v4.8.1`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
+Current upstream baseline: `v4.8.2`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
 
 ## Sync policy
 
@@ -202,3 +202,9 @@ The v4.8.0 benchmark and CI use the upstream tag. Migrations `0085_folders_notif
 This security release restricts first-time SSO matching to confirmed usernames. Keep migration `0087_users_username_confirmed` under its full name (92 to 93 migrations). Review the [upstream SSO upgrade guidance](https://github.com/maathimself/mailflow/releases/tag/v4.8.1) before enabling username-based matching. The list benchmark and CI use v4.8.1.
 
 Android and Electron notification opens now retain the selected message in the same deep-link cache used by the web app. Folder navigation clears the old cache first. A refreshed page may omit the selected message due to sender grouping, threading or filters. The reader must remain open without inserting an extra row into that page.
+
+## Integration: v4.8.2
+
+Keep migration `0088_inbox_rule_forwards_identity` under its full filename (93 to 94 migrations). It backfills forwarding history for messages still stored at upgrade time. After restoring a pre-4.8.2 backup, review automatic forwards before running rules again. Previously scheduled forwards may still contain Bcc headers in attached messages. Cancel and recreate those sends if needed.
+
+Web and authorized MCP sends share the same handler and retain the idempotency key after an unconfirmed delivery. Known contacts now contribute to rule scoring, with the fork's model-first decision and move safeguards unchanged. An empty IMAP fetch retries the structure on the same connection. The benchmark and CI use the v4.8.2 upstream tag.
