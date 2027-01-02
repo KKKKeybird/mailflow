@@ -78,7 +78,8 @@
       "submit": "Send reset link",
       "sending": "Sending…",
       "sentDesc": "If an account with that recovery email exists, you’ll receive a reset link shortly.",
-      "backToLogin": "← Back to login"
+      "backToLogin": "← Back to login",
+      "unavailable": "This server can't send password reset emails. Ask its administrator to set a new password for you."
     },
     "resetPassword": {
       "title": "Set new password",
@@ -680,6 +681,7 @@
     "renameFailed": "Rename failed",
     "deleteFailed": "Delete failed",
     "emptyFailed": "Empty failed",
+    "emptyWaiting": "Your last changes are still being saved. Try emptying the folder again in a moment.",
     "emptying": "Emptying \"{{name}}\"…",
     "emptied": "Folder emptied",
     "backToAccounts": "Back to accounts",
@@ -916,6 +918,7 @@
     }
   },
   "notifications": {
+    "openFailed": "This message could not be opened.",
     "newMessage": "New message"
   },
   "signatureEditor": {
@@ -1192,7 +1195,8 @@
       "deleteScheduled": "Scheduled messages not yet sent that are deleted with it: {{n}}.",
       "deleteTitle": "Remove account?",
       "deleteBody": "All synced messages for this account will be deleted. This cannot be undone.",
-      "deleteConfirm": "Remove"
+      "deleteConfirm": "Remove",
+      "errorPasswordForServer": "You changed a mail server. Enter its password again, so the saved one is not sent to another server."
     },
     "folderMappings": {
       "title": "Folder mappings",
@@ -1529,7 +1533,9 @@
       },
       "eventAdminUserCreate": "User added",
       "eventPasswordChanged": "Password changed",
-      "eventPasswordChangeFail": "Failed password change"
+      "eventPasswordChangeFail": "Failed password change",
+      "recoveryNoSystemEmail": "This server can't send password reset emails or sign-in codes until an administrator sets up System Email.",
+      "eventAdminPasswordResetLink": "Password reset link issued"
     },
     "apiTokens": {
       "title": "API tokens",
@@ -1829,7 +1835,8 @@
       "testOk": "Connection successful",
       "testFail": "Connection failed",
       "saved": "System email settings saved",
-      "removed": "System email settings removed"
+      "removed": "System email settings removed",
+      "resetNote": "Password reset emails are sent only through System Email."
     },
     "sso": {
       "title": "Single Sign-On",
@@ -2769,6 +2776,7 @@
       "auth": "The ManageSieve server rejected the username or password.",
       "noPlain": "The ManageSieve server doesn't offer password sign-in.",
       "protocol": "The ManageSieve server sent a response MailFlow couldn't understand."
-    }
+    },
+    "mailboxPassword": "Mailbox password"
   }
 }

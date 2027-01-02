@@ -78,7 +78,8 @@
       "submit": "发送重置链接",
       "sending": "发送中…",
       "sentDesc": "如果该恢复邮箱存在对应账户，您将尽快收到重置链接。",
-      "backToLogin": "← 返回登录"
+      "backToLogin": "← 返回登录",
+      "unavailable": "此服务器无法发送密码重置邮件。请联系管理员为您设置新密码。"
     },
     "resetPassword": {
       "title": "设置新密码",
@@ -680,6 +681,7 @@
     "renameFailed": "重命名失败",
     "deleteFailed": "删除失败",
     "emptyFailed": "清空失败",
+    "emptyWaiting": "最近的更改仍在保存中。请稍后再试一次清空文件夹。",
     "emptying": "正在清空「{{name}}」…",
     "emptied": "文件夹已清空",
     "backToAccounts": "返回账户列表",
@@ -916,6 +918,7 @@
     }
   },
   "notifications": {
+    "openFailed": "无法打开此邮件。",
     "newMessage": "新邮件"
   },
   "signatureEditor": {
@@ -1192,7 +1195,8 @@
       "deleteScheduled": "将随之删除的尚未发送的定时邮件：{{n}} 封。",
       "deleteTitle": "要移除账户吗？",
       "deleteBody": "此账户的所有已同步邮件都将被删除。此操作无法撤销。",
-      "deleteConfirm": "移除"
+      "deleteConfirm": "移除",
+      "errorPasswordForServer": "您更改了邮件服务器。请重新输入其密码，以免已保存的密码被发送到其他服务器。"
     },
     "folderMappings": {
       "title": "文件夹映射",
@@ -1529,7 +1533,9 @@
       },
       "eventAdminUserCreate": "已添加用户",
       "eventPasswordChanged": "密码已更改",
-      "eventPasswordChangeFail": "密码更改失败"
+      "eventPasswordChangeFail": "密码更改失败",
+      "recoveryNoSystemEmail": "在管理员设置系统邮件之前，此服务器无法发送密码重置邮件和登录验证码。",
+      "eventAdminPasswordResetLink": "已创建密码重置链接"
     },
     "apiTokens": {
       "title": "API 令牌",
@@ -1829,7 +1835,8 @@
       "testOk": "连接成功",
       "testFail": "连接失败",
       "saved": "系统邮件设置已保存",
-      "removed": "系统邮件设置已移除"
+      "removed": "系统邮件设置已移除",
+      "resetNote": "密码重置邮件仅通过系统邮件发送。"
     },
     "sso": {
       "title": "单点登录",
@@ -2769,6 +2776,7 @@
       "auth": "ManageSieve 服务器拒绝了用户名或密码。",
       "noPlain": "ManageSieve 服务器不支持密码登录。",
       "protocol": "ManageSieve 服务器发送了 MailFlow 无法理解的响应。"
-    }
+    },
+    "mailboxPassword": "邮箱密码"
   }
 }

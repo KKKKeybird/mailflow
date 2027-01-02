@@ -78,7 +78,8 @@
       "submit": "Invia link",
       "sending": "Invio in corso…",
       "sentDesc": "Se esiste un account con quella e-mail di recupero, riceverai un link a breve.",
-      "backToLogin": "← Torna al login"
+      "backToLogin": "← Torna al login",
+      "unavailable": "Questo server non può inviare email per reimpostare la password. Chiedi all'amministratore di impostarne una nuova per te."
     },
     "resetPassword": {
       "title": "Imposta nuova password",
@@ -680,6 +681,7 @@
     "renameFailed": "Rinomina fallita",
     "deleteFailed": "Eliminazione fallita",
     "emptyFailed": "Svuotamento fallito",
+    "emptyWaiting": "Le ultime modifiche sono ancora in fase di salvataggio. Riprova a svuotare la cartella tra poco.",
     "emptying": "Svuotamento di \"{{name}}\"…",
     "emptied": "Cartella svuotata",
     "backToAccounts": "Torna agli account",
@@ -916,6 +918,7 @@
     }
   },
   "notifications": {
+    "openFailed": "Impossibile aprire questo messaggio.",
     "newMessage": "Nuovo messaggio"
   },
   "signatureEditor": {
@@ -1192,7 +1195,8 @@
       "deleteScheduled": "Messaggi programmati non ancora inviati che vengono eliminati con esso: {{n}}.",
       "deleteTitle": "Rimuovere l'account?",
       "deleteBody": "Tutti i messaggi sincronizzati di questo account verranno eliminati. L'operazione non può essere annullata.",
-      "deleteConfirm": "Rimuovi"
+      "deleteConfirm": "Rimuovi",
+      "errorPasswordForServer": "Hai cambiato un server di posta. Inserisci di nuovo la password, così quella salvata non viene inviata a un altro server."
     },
     "folderMappings": {
       "title": "Mappatura cartelle",
@@ -1529,7 +1533,9 @@
       },
       "eventAdminUserCreate": "Utente aggiunto",
       "eventPasswordChanged": "Password cambiata",
-      "eventPasswordChangeFail": "Cambio password non riuscito"
+      "eventPasswordChangeFail": "Cambio password non riuscito",
+      "recoveryNoSystemEmail": "Questo server non può inviare email per reimpostare la password né codici di accesso finché un amministratore non configura l'email di sistema.",
+      "eventAdminPasswordResetLink": "Link per reimpostare la password creato"
     },
     "apiTokens": {
       "title": "Token API",
@@ -1829,7 +1835,8 @@
       "testOk": "Connessione riuscita",
       "testFail": "Connessione fallita",
       "saved": "Impostazioni email di sistema salvate",
-      "removed": "Impostazioni email di sistema rimosse"
+      "removed": "Impostazioni email di sistema rimosse",
+      "resetNote": "Le email per reimpostare la password vengono inviate solo tramite l'email di sistema."
     },
     "sso": {
       "title": "Single Sign-On",
@@ -2769,6 +2776,7 @@
       "auth": "Il server ManageSieve ha rifiutato nome utente o password.",
       "noPlain": "Il server ManageSieve non offre l'accesso con password.",
       "protocol": "Il server ManageSieve ha inviato una risposta che MailFlow non comprende."
-    }
+    },
+    "mailboxPassword": "Password della casella"
   }
 }

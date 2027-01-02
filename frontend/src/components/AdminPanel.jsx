@@ -112,6 +112,8 @@ const GOOGLE_APP_PASSWORDS_URL = 'https://myaccount.google.com/apppasswords';
 // What a sign-in owns on the account; saving other settings never sends these for it.
 // The mailbox to open (auth_user) stays editable: it is how a shared or delegated mailbox is
 // reached with one's own sign-in.
+// Whether an edit takes an account's separate SMTP login away.
+const clearsSmtpLogin = (account, form) => !!account.smtp_auth_user && !form.smtp_auth_user;
 const OAUTH_OWNED_FIELDS = ['imap_host', 'imap_port', 'imap_tls', 'imap_skip_tls_verify', 'smtp_host', 'smtp_port', 'smtp_tls', 'auth_pass', 'smtp_auth_user', 'smtp_auth_pass'];
 function isMicrosoftImapHost(host) {
   const h = (host || '').toLowerCase();
@@ -233,6 +235,15 @@ function AccountForm({ initial, onSave, onCancel, prefill, onMicrosoftSignIn, on
     }
     if (!isEdit && !form.auth_pass) {
       setError(t('admin.accounts.errorPasswordRequired'));
+      return;
+    }
+    // The server asks the same (passwordToReenter in routes/accounts.js).
+    const moved = (field) => (form[field] || '').trim().toLowerCase() !== (initial?.[field] || '').trim().toLowerCase();
+    const ownSmtpPass = form.smtp_auth_pass || (initial?.has_smtp_password && !clearsSmtpLogin(initial, form));
+    const smtpMoves = form.smtp_host && (moved('smtp_host') || (initial?.has_smtp_password && !ownSmtpPass));
+    if (isEdit && !signedInWith && ((moved('imap_host') && !form.auth_pass)
+        || (smtpMoves && !(ownSmtpPass ? form.smtp_auth_pass : form.auth_pass)))) {
+      setError(t('admin.accounts.errorPasswordForServer'));
       return;
     }
     setSaving(true);
@@ -933,15 +944,11 @@ function AccountsTab() {
       const mailbox = (form.auth_user || '').trim() || editTarget.email_address;
       if (mailbox !== (editTarget.auth_user || editTarget.email_address)) updates.auth_user = mailbox;
     } else if (form.auth_user) updates.auth_user = form.auth_user;
-    // Separate SMTP credentials (optional). A username sends both (a blank password on
-    // edit keeps the stored one); a blank username clears both back to the IMAP login.
-    if (form.smtp_auth_user) {
-      updates.smtp_auth_user = form.smtp_auth_user;
-      if (form.smtp_auth_pass) updates.smtp_auth_pass = form.smtp_auth_pass;
-    } else {
-      updates.smtp_auth_user = null;
-      updates.smtp_auth_pass = null;
-    }
+    // Separate SMTP credentials (optional), each falling back to the IMAP login on its own. A blank
+    // password keeps the stored one; removing the username removes both.
+    updates.smtp_auth_user = form.smtp_auth_user || null;
+    if (form.smtp_auth_pass) updates.smtp_auth_pass = form.smtp_auth_pass;
+    else if (clearsSmtpLogin(editTarget, form)) updates.smtp_auth_pass = null;
     if (OAUTH_PROVIDERS.has(editTarget.oauth_provider)) for (const field of OAUTH_OWNED_FIELDS) delete updates[field];
     const updated = await api.updateAccount(editTarget.id, updates);
     updateAccount(editTarget.id, updated);
@@ -4850,7 +4857,7 @@ function SystemEmailSection() {
   return (
     <div>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 0, marginBottom: 20 }}>
-        {t('admin.systemEmail.description')}
+        {t('admin.systemEmail.description')} {t('admin.systemEmail.resetNote')}
       </p>
 
       {config && (
@@ -8046,8 +8053,9 @@ function SecurityTab() {
   const { t } = useTranslation();
   const { user, setUser } = useStore();
   const [step, setStep] = useState('idle'); // 'idle' | 'scan' | 'verify'
-  const [setupData, setSetupData] = useState(null); // { qrCode, secret }
+  const [setupData, setSetupData] = useState(null); // { qrCode, secret, reauth, oidc? }
   const [verifyCode, setVerifyCode] = useState('');
+  const [setupPassword, setSetupPassword] = useState('');
   const [showDisable, setShowDisable] = useState(false);
   const [disablePassword, setDisablePassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -8077,6 +8085,7 @@ function SecurityTab() {
   const [ssoPasswordLocked, setSsoPasswordLocked] = useState(false);
 
   // Personal: recovery email for email-OTP fallback
+  const [noSystemEmail, setNoSystemEmail] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryEmailLoaded, setRecoveryEmailLoaded] = useState('');
   const [recoverySaving, setRecoverySaving] = useState(false);
@@ -8122,6 +8131,7 @@ function SecurityTab() {
         setRecoveryEmailLoaded(d.email || '');
         setRecoveryReauth(d.reauth ?? null);
         setRecoveryOidc(d.oidc ?? null);
+        setNoSystemEmail(d.systemEmail === false);
         setRecoveryLoadFailed(false);
       })
       // A flag, translated as it renders: t is not a dependency, so no load runs per render.
@@ -8222,6 +8232,7 @@ function SecurityTab() {
       password_change_fail: t('admin.security.eventPasswordChangeFail'),
       admin_user_update:  t('admin.security.eventAdminUserUpdate'),
       admin_totp_disable: t('admin.security.eventAdminTotpDisable'),
+      admin_password_reset_link: t('admin.security.eventAdminPasswordResetLink'),
       admin_user_delete:  t('admin.security.eventAdminUserDelete'),
       identity_linked:    t('admin.security.eventIdentityLinked'),
       identity_unlinked:  t('admin.security.eventIdentityUnlinked'),
@@ -8249,14 +8260,30 @@ function SecurityTab() {
     }
   };
 
+  useEffect(() => {
+    let started = 0;
+    try { started = Number(sessionStorage.getItem(TOTP_SETUP_KEY)) || 0; sessionStorage.removeItem(TOTP_SETUP_KEY); } catch { /* unavailable */ }
+    if (started && Date.now() - started < 10 * 60 * 1000 && !user?.totpEnabled) startSetup();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Turning it on is confirmed as a recovery email change is; the setup answer says with what.
+  const setupAsksPassword = setupData?.reauth === 'password';
+  const setupAsksSso = setupData?.reauth === 'oidc' && !(setupData.oidc?.confirmedUntil && new Date(setupData.oidc.confirmedUntil) > new Date());
+  const canEnable = !loading && verifyCode.length === 6 && (!setupAsksPassword || !!setupPassword);
+
+  // What confirms a recovery email change follows the authenticator.
+  const reloadRecoveryReauth = () => api.getRecoveryEmail()
+    .then(d => { setRecoveryReauth(d.reauth ?? null); setRecoveryOidc(d.oidc ?? null); }).catch(() => {});
+
   const verifyEnable = async (e) => {
     e.preventDefault();
-    if (verifyCode.length !== 6) return;
+    if (!canEnable) return;
     setLoading(true);
     setError('');
     try {
-      await api.totp.enable(verifyCode);
+      await api.totp.enable(verifyCode, setupAsksPassword ? { password: setupPassword } : {});
       setUser({ ...user, totpEnabled: true });
+      reloadRecoveryReauth();
       setStep('idle');
       setSetupData(null);
       setVerifyCode('');
@@ -8266,6 +8293,7 @@ function SecurityTab() {
       setError(err.message);
       setVerifyCode('');
     } finally {
+      setSetupPassword('');
       setLoading(false);
     }
   };
@@ -8278,6 +8306,7 @@ function SecurityTab() {
     try {
       await api.totp.disable(disablePassword);
       setUser({ ...user, totpEnabled: false });
+      reloadRecoveryReauth();
       setShowDisable(false);
       setDisablePassword('');
       setSuccess(t('admin.security.totpDisabledSuccess'));
@@ -8291,6 +8320,7 @@ function SecurityTab() {
   };
 
   const cancelSetup = () => {
+    setSetupPassword('');
     setStep('idle');
     setSetupData(null);
     setVerifyCode('');
@@ -8470,8 +8500,34 @@ function SecurityTab() {
           )}
         </div>
 
+        {/* Setup: an account without a password confirms through single sign-on first, which leaves the page */}
+        {step === 'scan' && setupAsksSso && (
+          <div style={{ marginTop: 24, borderTop: '1px solid var(--border)', paddingTop: 20 }}>
+            <div id="totp-confirm-oidc-hint" style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
+              {(setupData.oidc?.providers || []).length ? t('admin.security.recoveryConfirmOidc') : t('admin.security.ssoLinkConfirmNoProvider')}
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {(setupData.oidc?.providers || []).map(p => (
+                <a key={p.slug} href={`/auth/oidc/${p.slug}/start?action=reauth`} aria-describedby="totp-confirm-oidc-hint" style={ssoProviderButtonStyle}
+                  onClick={() => { try { sessionStorage.setItem(TOTP_SETUP_KEY, String(Date.now())); } catch { /* unavailable */ } }}>
+                  {t('admin.apiTokens.reauthOidcButton', { provider: p.name })}
+                </a>
+              ))}
+            </div>
+            <button
+              onClick={cancelSetup}
+              style={{
+                width: '100%', padding: '8px', background: 'none', border: 'none',
+                color: 'var(--text-tertiary)', fontSize: 13, cursor: 'pointer', marginTop: 8,
+              }}
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        )}
+
         {/* Setup: scan QR */}
-        {step === 'scan' && setupData && (
+        {step === 'scan' && setupData && !setupAsksSso && (
           <div style={{ marginTop: 24, borderTop: '1px solid var(--border)', paddingTop: 20 }}>
             <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-secondary)' }}>
               {t('admin.security.totpScanInstructions')}
@@ -8541,21 +8597,36 @@ function SecurityTab() {
                 onFocus={e => e.target.style.borderColor = 'var(--accent)'}
                 onBlur={e => e.target.style.borderColor = 'var(--border)'}
               />
+              {setupAsksPassword && (
+                <div>
+                  <label htmlFor="totp-confirm-password" style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    {t('admin.security.recoveryConfirmPassword')}
+                  </label>
+                  <PasswordInput
+                    id="totp-confirm-password"
+                    autoComplete="current-password"
+                    value={setupPassword}
+                    onChange={e => setSetupPassword(e.target.value)}
+                    placeholder={t('admin.security.totpDisablePh')}
+                    style={recoveryFieldStyle}
+                  />
+                </div>
+              )}
               <button
                 type="submit"
-                disabled={loading || verifyCode.length !== 6}
+                disabled={!canEnable}
                 style={{
                   padding: '10px', background: 'var(--accent)', border: 'none',
                   borderRadius: 7, color: 'var(--accent-text)', fontSize: 13, fontWeight: 500,
-                  cursor: loading || verifyCode.length !== 6 ? 'not-allowed' : 'pointer',
-                  opacity: loading || verifyCode.length !== 6 ? 0.6 : 1,
+                  cursor: !canEnable ? 'not-allowed' : 'pointer',
+                  opacity: !canEnable ? 0.6 : 1,
                 }}
               >
                 {loading ? t('admin.security.totpVerifyLoading') : t('admin.security.totpVerifyButton')}
               </button>
               <button
                 type="button"
-                onClick={() => setStep('scan')}
+                onClick={() => { setSetupPassword(''); setStep('scan'); }}
                 style={{
                   background: 'none', border: 'none', color: 'var(--text-tertiary)',
                   fontSize: 13, cursor: 'pointer', padding: 0,
@@ -8736,6 +8807,11 @@ function SecurityTab() {
         <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 14 }}>
           {t('admin.security.recoveryEmailDesc')}
         </div>
+        {noSystemEmail && (
+          <div role="note" style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14 }}>
+            {t('admin.security.recoveryNoSystemEmail')}
+          </div>
+        )}
         <input
           type="email"
           value={recoveryEmail}
@@ -8922,6 +8998,8 @@ function SecurityTab() {
 
 // The recovery email typed before confirming through single sign-on, which leaves the page.
 const RECOVERY_DRAFT_KEY = 'mailflow_recovery_email_draft';
+// When two-factor setup left for the same reason, so that it goes on when the page is back.
+const TOTP_SETUP_KEY = 'mailflow_totp_setup_started';
 const recoveryFieldStyle = {
   width: '100%', padding: '8px 10px', borderRadius: 8,
   border: '1px solid var(--border)', background: 'var(--bg-primary)',

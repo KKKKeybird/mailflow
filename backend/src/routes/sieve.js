@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { getConnectionPolicy } from '../services/connectionPolicy.js';
 import { resolveForConnection, validateHost } from '../services/hostValidation.js';
 import { decrypt } from '../services/encryption.js';
+import { consume, reset } from '../services/rateLimiter.js';
 import {
   withSieve, SieveError, scriptNameError, SIEVE_DEFAULT_PORT, MAX_SCRIPT_BYTES,
 } from '../services/manageSieve.js';
@@ -213,8 +214,26 @@ router.put('/:accountId/settings', async (req, res) => {
       port = n === SIEVE_DEFAULT_PORT ? null : n;
     }
     if (host && account.imap_host && host.toLowerCase() === String(account.imap_host).trim().toLowerCase()) host = null;
-    await query('UPDATE email_accounts SET sieve_host = $1, sieve_port = $2 WHERE id = $3 AND user_id = $4',
-      [host, port, account.id, req.session.userId]);
+    // The saved mailbox password is what signs in there, so another server takes it entered again.
+    if (host && host.toLowerCase() !== String(account.sieve_host || '').trim().toLowerCase() && account.auth_pass && !account.oauth_provider) {
+      const needed = { error: 'Enter the account password to use another server', code: 'password_required' };
+      const password = req.body?.password;
+      if (typeof password !== 'string' || !password) return res.status(400).json(needed);
+      const limitKey = `sieve-host:${req.session.userId}`;
+      const limit = await consume(limitKey, 5, 15 * 60 * 1000);
+      if (limit.limited) {
+        res.setHeader('Retry-After', Math.max(1, Math.ceil(limit.resetMs / 1000)));
+        return res.status(429).json({ error: 'Too many attempts. Try again later.' });
+      }
+      if (password !== decrypt(account.auth_pass)) return res.status(400).json({ ...needed, error: 'That is not the password saved for this account' });
+      await reset(limitKey);
+    }
+    const { rowCount } = await query(
+      `UPDATE email_accounts SET sieve_host = $1, sieve_port = $2 WHERE id = $3 AND user_id = $4
+         AND auth_pass IS NOT DISTINCT FROM $5 AND imap_host IS NOT DISTINCT FROM $6 AND sieve_host IS NOT DISTINCT FROM $7`,
+      [host, port, account.id, req.session.userId, account.auth_pass ?? null, account.imap_host ?? null, account.sieve_host ?? null]
+    );
+    if (!rowCount) return res.status(409).json({ error: 'The account was changed meanwhile. Try again.' });
     return res.json({ settings: settingsOf({ ...account, sieve_host: host, sieve_port: port }) });
   } catch (err) {
     console.error('PUT /sieve settings error:', err.message);

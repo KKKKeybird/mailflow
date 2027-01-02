@@ -80,7 +80,8 @@
       "emailPh": "복구 이메일 주소",
       "backToLogin": "← 로그인으로 돌아가기",
       "submit": "재설정 링크 보내기",
-      "sentDesc": "해당 복구 이메일이 있는 계정이 존재하는 경우 곧 재설정 링크를 받게 됩니다."
+      "sentDesc": "해당 복구 이메일이 있는 계정이 존재하는 경우 곧 재설정 링크를 받게 됩니다.",
+      "unavailable": "이 서버는 비밀번호 재설정 이메일을 보낼 수 없습니다. 관리자에게 새 비밀번호 설정을 요청하세요."
     },
     "resetPassword": {
       "title": "새 비밀번호 설정",
@@ -677,6 +678,7 @@
     "deleteFailed": "삭제 실패",
     "confirmDelete": "'{{name}}' 폴더를 삭제하시겠습니까? 그 안의 모든 메시지는 영구적으로 삭제됩니다.",
     "emptyFailed": "비우지 못했습니다.",
+    "emptyWaiting": "최근 변경 사항을 아직 저장하는 중입니다. 잠시 후 폴더 비우기를 다시 시도하세요.",
     "createFailed": "폴더 생성 실패",
     "emptying": "\"{{name}}\" 비우는 중…",
     "renameFailed": "이름 바꾸기 실패",
@@ -916,6 +918,7 @@
     "browserMailboxFallback": "브라우저 환경: g 입력 후 1–9를 누르면 해당 편지함으로 이동하고, g 입력 후 l을 누르면 라벨 선택기가 열립니다."
   },
   "notifications": {
+    "openFailed": "이 메일을 열 수 없습니다.",
     "newMessage": "새 메시지"
   },
   "signatureEditor": {
@@ -1192,7 +1195,8 @@
       "deleteScheduled": "함께 삭제되는, 아직 보내지 않은 예약 메시지: {{n}}개.",
       "deleteTitle": "계정을 제거할까요?",
       "deleteBody": "이 계정의 동기화된 메시지가 모두 삭제됩니다. 되돌릴 수 없습니다.",
-      "deleteConfirm": "제거"
+      "deleteConfirm": "제거",
+      "errorPasswordForServer": "메일 서버를 변경했습니다. 저장된 비밀번호가 다른 서버로 전송되지 않도록 비밀번호를 다시 입력하세요."
     },
     "folderMappings": {
       "title": "폴더 매핑",
@@ -1529,7 +1533,9 @@
       },
       "eventAdminUserCreate": "사용자 추가됨",
       "eventPasswordChanged": "비밀번호 변경됨",
-      "eventPasswordChangeFail": "비밀번호 변경 실패"
+      "eventPasswordChangeFail": "비밀번호 변경 실패",
+      "recoveryNoSystemEmail": "관리자가 시스템 이메일을 설정할 때까지 이 서버는 비밀번호 재설정 이메일과 로그인 코드를 보낼 수 없습니다.",
+      "eventAdminPasswordResetLink": "비밀번호 재설정 링크 생성됨"
     },
     "apiTokens": {
       "title": "API 토큰",
@@ -1829,7 +1835,8 @@
       "passPlaceholder": "현재 비밀번호를 유지하려면 비워두세요.",
       "saved": "시스템 이메일 설정이 저장되었습니다.",
       "fromEmailPh": "기본값은 사용자 이름",
-      "removed": "시스템 이메일 설정이 제거되었습니다."
+      "removed": "시스템 이메일 설정이 제거되었습니다.",
+      "resetNote": "비밀번호 재설정 이메일은 시스템 이메일로만 전송됩니다."
     },
     "sso": {
       "title": "싱글 사인온(SSO)",
@@ -2769,6 +2776,7 @@
       "auth": "ManageSieve 서버가 사용자 이름 또는 비밀번호를 거부했습니다.",
       "noPlain": "ManageSieve 서버가 비밀번호 로그인을 제공하지 않습니다.",
       "protocol": "ManageSieve 서버가 MailFlow가 이해할 수 없는 응답을 보냈습니다."
-    }
+    },
+    "mailboxPassword": "메일함 비밀번호"
   }
 }

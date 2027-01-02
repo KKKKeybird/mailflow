@@ -121,3 +121,161 @@ describe('releaseUndoable', () => {
     assert.equal(undoableAction.releaseUndoable(flushed), false);
   });
 });
+
+describe('settleUndoables (#954)', () => {
+  const { holdUndoable, releaseUndoable, registerUndoableSettler, settleUndoables } = undoableAction;
+
+  it('sends every held action at once, not as a flush, and waits for each answer', async () => {
+    const log = [];
+    let answer;
+    const answered = new Promise(resolve => { answer = resolve; });
+    holdUndoable(async (options) => { log.push(['move', options]); await answered; log.push('move answered'); }, 60_000);
+    const undone = holdUndoable(() => log.push('undone ran'), 60_000);
+    releaseUndoable(undone);
+
+    const settling = settleUndoables();
+    await Promise.resolve();
+    assert.deepEqual(log, [['move', undefined]]);
+    let settled = false;
+    settling.then(() => { settled = true; });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(settled, false, 'resolves only once the request is answered');
+    answer();
+    assert.equal(await settling, true);
+    assert.deepEqual(log, [['move', undefined], 'move answered']);
+  });
+
+  it('takes the Undo away from what it sent', async () => {
+    let runs = 0;
+    const id = holdUndoable(() => { runs++; }, 60_000);
+    await settleUndoables();
+    assert.equal(releaseUndoable(id), false);
+    assert.equal(runs, 1);
+  });
+
+  it('waits for the requests of registered settlers, and stops asking once unregistered', async () => {
+    let calls = 0;
+    let finish;
+    const unregister = registerUndoableSettler(() => {
+      calls++;
+      return [new Promise(resolve => { finish = resolve; })];
+    });
+    try {
+      const settling = settleUndoables();
+      let settled = false;
+      settling.then(() => { settled = true; });
+      await new Promise(resolve => setTimeout(resolve, 5));
+      assert.equal(settled, false);
+      finish();
+      assert.equal(await settling, true);
+    } finally { unregister(); }
+    assert.equal(await settleUndoables(), true);
+    assert.equal(calls, 1);
+  });
+
+  it('never rejects: a failed or throwing action still settles', async () => {
+    holdUndoable(async () => { throw new Error('refused'); }, 60_000);
+    holdUndoable(() => { throw new Error('sync throw'); }, 60_000);
+    const unregister = registerUndoableSettler(() => { throw new Error('settler throw'); });
+    try { assert.equal(await settleUndoables(), true); } finally { unregister(); }
+  });
+
+  it('gives up with false after the timeout, so the caller can refuse to go on', async () => {
+    let answer;
+    holdUndoable(() => new Promise(resolve => { answer = resolve; }), 60_000);
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), false);
+    // Still unanswered, so a second try waits for it too.
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), false);
+    answer();
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), true);
+  });
+
+  it('waits for an action whose timer already fired and whose request is still on its way', async () => {
+    let answer;
+    const log = [];
+    holdUndoable(() => new Promise(resolve => { answer = resolve; }).then(() => log.push('move answered')), 1);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(typeof answer, 'function', 'the timer fired and sent the move');
+    let settled = false;
+    const settling = settleUndoables().then(v => { settled = true; return v; });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(settled, false, 'the empty waits for the move already sent');
+    answer();
+    assert.equal(await settling, true);
+    assert.deepEqual(log, ['move answered']);
+  });
+
+  it('waits for work a settler or timer hands to trackUndoable, and forgets it once answered', async () => {
+    let answer;
+    undoableAction.trackUndoable(new Promise((resolve, reject) => { answer = reject; }));
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), false);
+    answer(new Error('refused'));
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), true);
+    assert.equal(await settleUndoables({ timeoutMs: 20 }), true);
+  });
+
+  it('resolves true at once with nothing held', async () => {
+    assert.equal(await settleUndoables(), true);
+  });
+});
+
+describe('settleUndoables: actions that start while it waits', () => {
+  const { holdUndoable, settleUndoables, tracksUndoable, undoablesPending, flushUndoables, registerUndoableSettler } = undoableAction;
+  const tick = (ms = 5) => new Promise(resolve => setTimeout(resolve, ms));
+
+  it('waits for a move still reading its conversation, then sends it', async () => {
+    const log = [];
+    let read;
+    const move = tracksUndoable(async () => {
+      await new Promise(resolve => { read = resolve; });
+      holdUndoable(async () => { await tick(); log.push('moved'); }, 60_000);
+    });
+    move();
+    assert.equal(undoablesPending(), true, 'the read counts');
+    const settling = settleUndoables().then(ok => { log.push(`settled ${ok}`); });
+    await tick();
+    assert.deepEqual(log, []);
+    read();
+    await settling;
+    assert.deepEqual(log, ['moved', 'settled true']);
+    assert.equal(undoablesPending(), false);
+  });
+
+  it('sends an action taken during the wait too', async () => {
+    const log = [];
+    let answer;
+    holdUndoable(() => new Promise(resolve => { answer = resolve; }), 60_000);
+    const settling = settleUndoables().then(() => log.push('settled'));
+    holdUndoable(async () => { log.push('second'); }, 60_000);
+    answer();
+    await settling;
+    assert.deepEqual(log, ['second', 'settled']);
+  });
+
+  it('keeps one deadline over all of it', async () => {
+    let going = true;
+    const again = () => { holdUndoable(async () => { await tick(10); if (going) again(); }, 60_000); };
+    again();
+    const started = Date.now();
+    assert.equal(await settleUndoables({ timeoutMs: 60 }), false);
+    assert.ok(Date.now() - started < 1000);
+    going = false;
+    assert.equal(await settleUndoables(), true);
+  });
+
+  it('waits for what a flush sent, as when the screen locks', async () => {
+    let answer;
+    holdUndoable(() => new Promise(resolve => { answer = resolve; }), 60_000);
+    flushUndoables();
+    assert.equal(undoablesPending(), true);
+    const settling = settleUndoables({ timeoutMs: 20 });
+    assert.equal(await settling, false);
+    answer();
+  });
+
+  it('counts what a settler holds', () => {
+    let holds = true;
+    const unregister = registerUndoableSettler(() => [], () => holds);
+    try { assert.equal(undoablesPending(), true); holds = false; } finally { unregister(); }
+  });
+});

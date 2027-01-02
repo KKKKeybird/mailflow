@@ -78,7 +78,8 @@
       "submit": "Wyślij link resetujący",
       "sending": "Wysyłanie…",
       "sentDesc": "Jeśli istnieje konto z tym adresem e-mail do odzyskiwania, wkrótce otrzymasz link do resetowania hasła.",
-      "backToLogin": "← Powrót do logowania"
+      "backToLogin": "← Powrót do logowania",
+      "unavailable": "Ten serwer nie może wysyłać wiadomości do resetowania hasła. Poproś administratora o ustawienie nowego hasła."
     },
     "resetPassword": {
       "title": "Ustaw nowe hasło",
@@ -696,6 +697,7 @@
     "renameFailed": "Zmiana nazwy nie powiodła się",
     "deleteFailed": "Usuwanie nie powiodło się",
     "emptyFailed": "Opróżnianie nie powiodło się",
+    "emptyWaiting": "Ostatnie zmiany są jeszcze zapisywane. Spróbuj opróżnić folder ponownie za chwilę.",
     "emptying": "Opróżnianie „{{name}}”…",
     "emptied": "Folder opróżniony",
     "backToAccounts": "Powrót do kont",
@@ -932,6 +934,7 @@
     }
   },
   "notifications": {
+    "openFailed": "Nie udało się otworzyć tej wiadomości.",
     "newMessage": "Nowa wiadomość"
   },
   "signatureEditor": {
@@ -1208,7 +1211,8 @@
       "deleteScheduled": "Zaplanowane, jeszcze niewysłane wiadomości usuwane razem z nim: {{n}}.",
       "deleteTitle": "Usunąć konto?",
       "deleteBody": "Wszystkie zsynchronizowane wiadomości tego konta zostaną usunięte. Tej operacji nie można cofnąć.",
-      "deleteConfirm": "Usuń"
+      "deleteConfirm": "Usuń",
+      "errorPasswordForServer": "Zmieniono serwer poczty. Wpisz ponownie jego hasło, aby zapisane nie zostało wysłane do innego serwera."
     },
     "folderMappings": {
       "title": "Mapowania folderów",
@@ -1548,7 +1552,9 @@
       },
       "eventAdminUserCreate": "Dodano użytkownika",
       "eventPasswordChanged": "Zmieniono hasło",
-      "eventPasswordChangeFail": "Nieudana zmiana hasła"
+      "eventPasswordChangeFail": "Nieudana zmiana hasła",
+      "recoveryNoSystemEmail": "Ten serwer nie może wysyłać wiadomości do resetowania hasła ani kodów logowania, dopóki administrator nie skonfiguruje systemowej poczty e-mail.",
+      "eventAdminPasswordResetLink": "Utworzono link do resetowania hasła"
     },
     "apiTokens": {
       "title": "Tokeny API",
@@ -1848,7 +1854,8 @@
       "testOk": "Połączenie pomyślne",
       "testFail": "Połączenie nie powiodło się",
       "saved": "Ustawienia systemowej poczty e-mail zapisano.",
-      "removed": "Ustawienia systemowej poczty e-mail usunięto."
+      "removed": "Ustawienia systemowej poczty e-mail usunięto.",
+      "resetNote": "Wiadomości do resetowania hasła są wysyłane tylko przez systemową pocztę e-mail."
     },
     "sso": {
       "title": "Jednokrotne logowanie",
@@ -2792,6 +2799,7 @@
       "auth": "Serwer ManageSieve odrzucił nazwę użytkownika lub hasło.",
       "noPlain": "Serwer ManageSieve nie oferuje logowania hasłem.",
       "protocol": "Serwer ManageSieve wysłał odpowiedź, której MailFlow nie rozumie."
-    }
+    },
+    "mailboxPassword": "Hasło skrzynki"
   }
 }

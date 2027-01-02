@@ -38,6 +38,8 @@ import {
   isUnfinishedMailto,
   parseRecipientList,
   readPastedRecipientText,
+  formatRecipient,
+  quoteRecipientName,
 } from '../utils/recipientInput.js';
 import { resolveSignatureEnabled } from '../utils/composeSignature.js';
 import { undoWindowMs, trackHeldSend, reopenCompose, sendErrorText, SEND_UNCONFIRMED } from '../utils/heldSend.js';
@@ -247,21 +249,10 @@ function stripHtml(html) {
 function normalizeTo(arr) {
   if (!arr || !arr.length) return '';
   return arr.map(t => {
-    if (typeof t === 'string') return t;
-    if (t && (t.email || t.name)) {
-      if (t.name && t.email) {
-        // Quote display names that contain characters parseChips treats as delimiters
-        // (comma) or address syntax (< > "), so a name like "Lastname, FirstName" stays
-        // a single recipient instead of splitting into two. Embedded quotes are stripped
-        // rather than escaped so the quote-aware splitter never miscounts (backslash
-        // escapes aren't handled there); a double-quote inside a display name is
-        // vanishingly rare and cosmetic. The backend (parseAddress / nodemailer) parses
-        // the quoted form correctly. Fixes #224.
-        const name = /[",<>]/.test(t.name) ? `"${t.name.replace(/"/g, '')}"` : t.name;
-        return `${name} <${t.email}>`;
-      }
-      return t.email || t.name;
-    }
+    // Text too: a recipient saved before #956 can carry a name with an unquoted comma, which
+    // parseChips would split in two once the list is joined.
+    if (typeof t === 'string') return quoteRecipientName(t);
+    if (t && (t.email || t.name)) return formatRecipient(t.name, t.email);
     return '';
   }).filter(Boolean).join(', ');
 }
@@ -895,16 +886,24 @@ export default function ComposeModal() {
     if (next.bcc.length) setShowBcc(true);
   }, [fromAccount?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- reacts to the From account only; the chips and baselines are read as they stand at that moment
 
-  // Initialise quoted HTML contentEditable once on mount (ref-based to avoid React cursor conflicts)
-  useEffect(() => {
-    if (quotedHtmlRef.current && quotedBodyHtml) {
+  // Fills the quoted message's contentEditable when it appears (ref-based to avoid React cursor
+  // conflicts). Minimizing takes the element off the page, and the phone and desktop layouts each
+  // have their own, so a later element takes over what the last one held, edits included (#963).
+  // The last one stays in the ref meanwhile: a minimized reply is still compared, saved and sent.
+  const attachQuotedHtml = useCallback(node => {
+    const previous = quotedHtmlRef.current;
+    if (!node || node === previous) return;
+    quotedHtmlRef.current = node;
+    if (previous) {
+      node.replaceChildren(...previous.childNodes);
+    } else if (quotedBodyHtml) {
       // Strip <style> blocks — marketing emails use global rules like "div { margin: 0 !important }"
       // that leak out of contentEditable into the app UI. Inline style attributes are preserved.
       // Images load only through MailFlow (utils/appEmailHtml.js): this is the app's page, not the
       // email frame, and its CSP would let a sender's image through.
-      quotedHtmlRef.current.innerHTML = sanitizeEmailForApp(quotedBodyHtml, { FORBID_TAGS: ['style'] });
+      node.innerHTML = sanitizeEmailForApp(quotedBodyHtml, { FORBID_TAGS: ['style'] });
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [quotedBodyHtml]);
 
   // Chrome re-evaluates spell check state for all contentEditable elements whenever new ones
   // are added to the DOM (e.g. signature + quoted body divs in reply/forward). Setting the
@@ -2855,7 +2854,7 @@ export default function ComposeModal() {
           {(quotedBody || quotedBodyHtml) && (
             !plaintextEmail && quotedBodyHtml ? (
               <div
-                ref={quotedHtmlRef}
+                ref={attachQuotedHtml}
                 contentEditable
                 suppressContentEditableWarning
                 spellCheck={false}
@@ -3495,7 +3494,7 @@ export default function ComposeModal() {
         {(quotedBody || quotedBodyHtml) ? (
           !plaintextEmail && quotedBodyHtml ? (
             <div
-              ref={quotedHtmlRef}
+              ref={attachQuotedHtml}
               contentEditable
               suppressContentEditableWarning
               spellCheck={false}
@@ -4882,8 +4881,7 @@ function ChipInput({ chips, onChipsChange, value, onChange, placeholder, autoFoc
   };
 
   const commitSuggestion = (contact) => {
-    const formatted = contact.name ? `${contact.name} <${contact.email}>` : contact.email;
-    onChipsChange([...chips, formatted]);
+    onChipsChange([...chips, formatRecipient(contact.name, contact.email)]);
     onChange('');
     clearSuggestions();
   };

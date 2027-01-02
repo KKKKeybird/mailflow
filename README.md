@@ -1,6 +1,8 @@
 # MailFlow sender-grouping fork
 
-这是 [KKKKeybird/mailflow](https://github.com/KKKKeybird/mailflow) 独立维护的 fork，基于上游 **v4.8.2**，保留按发件人折叠收件箱及索引查询性能优化。它不是上游官方版本。功能操作与边界见 [发件人折叠说明](docs/sender-grouping.md)，维护、同步与验证流程见 [fork 维护说明](docs/fork-maintenance.md)。 升级本版前请阅读 [v4.4.0 升级说明](docs/upgrading-v4.4.0.md)。
+这是 [KKKKeybird/mailflow](https://github.com/KKKKeybird/mailflow) 独立维护的 fork，基于上游 **v4.8.4**，保留按发件人折叠收件箱及索引查询性能优化。它不是上游官方版本。功能操作与边界见 [发件人折叠说明](docs/sender-grouping.md)，维护、同步与验证流程见 [fork 维护说明](docs/fork-maintenance.md)。 升级本版前请阅读 [v4.4.0 升级说明](docs/upgrading-v4.4.0.md)。
+
+升级 v4.8.4 前，请在「设置 → 用户 → 系统邮件」配置发信服务，否则「忘记密码」无法发送重置链接。管理员仍可在用户设置中重置密码。详见 [v4.8.4 上游说明](https://github.com/maathimself/mailflow/releases/tag/v4.8.4)。
 
 升级提示：旧版已排程的“作为附件转发”可能仍包含原邮件的密送地址。如需隐藏这些地址，请取消旧任务并在升级后重新创建。详见 [v4.8.2 上游说明](https://github.com/maathimself/mailflow/releases/tag/v4.8.2)。
 

@@ -1,6 +1,6 @@
-import { resolveMailServer } from '../services/mailProxy.js';
 import { validSenderGroupMap } from '../services/senderIdentity.js';
 import { normalizeGroupedSenders } from '../services/messageService.js';
+import { confirmationHolds } from '../services/apiTokens.js';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
@@ -10,9 +10,7 @@ import { query, pool, withTransaction } from '../services/db.js';
 import { imapManager } from '../index.js';
 import { decrypt, encrypt } from '../services/encryption.js';
 import { pushConfigured } from '../services/pushNotifications.js';
-import { validateHost, resolveForConnection } from '../services/hostValidation.js';
-import { createSmtpTransport } from '../services/smtpTransport.js';
-import { getConnectionPolicy } from '../services/connectionPolicy.js';
+import { validateHost } from '../services/hostValidation.js';
 import { authLimiterConfig } from '../services/authLimiter.js';
 import { logAuthEvent } from '../services/authEvents.js';
 import { buildEndSessionUrl } from './oidc.js';
@@ -27,8 +25,9 @@ import { aiEnabledForNewUser } from '../services/aiNewUsers.js';
 import { firstUserRegistrationAllowed } from '../services/firstUserRegistration.js';
 import { consume as rlConsume, reset as rlReset } from '../services/rateLimiter.js';
 import { beginSecondFactor, completePendingLogin, createTrustedDevice, maskEmail, pendingSignIn, sendEmailOtpCode } from '../services/secondFactor.js';
-import { confirmReauth, reauthFor, reauthState, userForReauth } from '../services/apiTokenReauth.js';
-import { sendSystemEmail } from '../services/mailer.js';
+import { accountChangeReauth, confirmReauth, reauthState, userForReauth } from '../services/apiTokenReauth.js';
+import { sendSystemEmail, systemEmailConfigured } from '../services/mailer.js';
+import { newResetLink, saveResetLink } from '../services/passwordReset.js';
 import { DEFAULT_SESSION_DAYS, parseSessionDays, rememberSessionDays, sessionLifetimeMs } from '../services/sessionLifetime.js';
 import { passwordProblem } from '../services/accountRules.js';
 import { STASH_TOKEN_RE, putStash, takeStash, clearSessionStashes } from '../services/lockComposeStash.js';
@@ -377,18 +376,17 @@ router.post('/2fa/verify-email-otp', authLimiter, async (req, res) => {
   }
 
   const codeHash = crypto.createHash('sha256').update(String(code).trim()).digest('hex');
+  // Checked and used up in one statement, so a code works once, and not after it was withdrawn.
   const tokenResult = await query(
-    `SELECT id FROM email_otp_tokens
+    `UPDATE email_otp_tokens SET used_at = NOW()
      WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL AND expires_at > NOW()
-     ORDER BY created_at DESC LIMIT 1`,
+     RETURNING id`,
     [uid, codeHash]
   );
   if (!tokenResult.rows.length) {
     logAuthEvent('totp_fail', { userId: uid, ip: req.ip, success: false });
     return res.status(401).json({ error: 'Invalid or expired code' });
   }
-
-  await query('UPDATE email_otp_tokens SET used_at = NOW() WHERE id = $1', [tokenResult.rows[0].id]);
 
   const userResult = await query('SELECT * FROM users WHERE id = $1', [uid]);
   const user = userResult.rows[0];
@@ -718,6 +716,7 @@ router.get('/registration-status', async (req, res) => {
   res.json({
     open: map.registration_open === 'true',
     internalAuthDisabled: map.internal_auth_disabled === 'true',
+    passwordResetEmail: await systemEmailConfigured(),
   });
 });
 
@@ -1016,19 +1015,14 @@ router.post('/preferences/whitelist-add', async (req, res) => {
 
 // Changing the recovery email takes the confirmation an API token takes (apiTokenReauth.js):
 // the address receives password resets and, when two-factor is required, sign-in codes, so a
-// session left open, or taken, must not be able to redirect them. A user whose second factor is
-// that emailed code ('totpSetup' there) confirms with their password.
-async function recoveryEmailReauth(user) {
-  const reauth = await reauthFor(user);
-  return reauth === 'totpSetup' ? 'password' : reauth;
-}
+// session left open, or taken, must not be able to redirect them.
 
 router.get('/profile/recovery-email', async (req, res) => {
   if (!req.session.userId) return res.status(401).json({ error: 'Not authenticated' });
   const user = await userForReauth(req.session.userId);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
   const result = await query('SELECT recovery_email FROM users WHERE id = $1', [user.id]);
-  res.json({ email: result.rows[0]?.recovery_email || null, ...(await reauthState(req, user, await recoveryEmailReauth(user))) });
+  res.json({ email: result.rows[0]?.recovery_email || null, systemEmail: await systemEmailConfigured(), ...(await reauthState(req, user, await accountChangeReauth(user))) });
 });
 
 const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -1068,16 +1062,19 @@ router.patch('/profile/recovery-email', async (req, res) => {
 
   const user = await userForReauth(userId);
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
-  const { refusal } = await confirmReauth(req, user, await recoveryEmailReauth(user));
+  const { refusal, confirmedWith, oidcProvider } = await confirmReauth(req, user, await accountChangeReauth(user));
   if (refusal) return res.status(refusal.status).set(refusal.headers ?? {}).json(refusal.body);
 
-  await withTransaction(async client => {
+  const saved = await withTransaction(async client => {
+    if (!(await confirmationHolds(client, user, { confirmedWith, oidcProvider }))) return false;
     await client.query('UPDATE users SET recovery_email = $1 WHERE id = $2', [trimmed || null, userId]);
     // A reset link or login code already sent to the old address must stop working, as when
     // an admin changes it (routes/admin.js): the old address may be why it is changing.
     await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [userId]);
     await client.query('DELETE FROM email_otp_tokens WHERE user_id = $1', [userId]);
+    return true;
   });
+  if (!saved) return res.status(409).json({ error: 'Your sign-in settings changed meanwhile. Try again.' });
   if (previous) noticeRecoveryEmailChange(previous, trimmed || null, user.username);
   res.json({ ok: true });
 });
@@ -1085,7 +1082,9 @@ router.patch('/profile/recovery-email', async (req, res) => {
 // ── Password reset ────────────────────────────────────────────────────────────
 
 // POST /api/auth/forgot-password — public, rate-limited
-// Looks up a user by recovery_email and sends a reset link.
+// Looks up a user by recovery_email and sends a reset link, through System Email only. A mail account
+// of the user is no way to send it: a session left open or taken can point that account at another
+// server, or read the link in its Sent folder, and so turn into the password.
 // Always returns 200 to avoid leaking whether a recovery email exists.
 router.post('/forgot-password', authLimiter, async (req, res) => {
   const authSetting = await query(
@@ -1112,14 +1111,11 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
     // Only send a reset email if the account exists and has a password.
     // SSO-only accounts (no password_hash) silently skip — we still return 200.
     if (user && user.password_hash) {
-      const rawToken = crypto.randomBytes(32).toString('hex');
-      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1-hour window
-      const resetUrl = `${process.env.APP_URL || ''}/?reset_token=${rawToken}`;
+      const link = newResetLink();
+      const resetUrl = link.url;
 
       // Send the email before persisting the token. If delivery fails, nothing is
       // saved and the user can retry cleanly.
-      // Transport preference: system SMTP → account owner's first personal SMTP account.
       const emailSubject = 'Reset your MailFlow password';
       const emailText = `You requested a password reset for your MailFlow account.\n\nClick the link below to set a new password. This link expires in 1 hour.\n\n${resetUrl}\n\nIf you did not request this, you can ignore this email.`;
       const emailHtml = `
@@ -1134,72 +1130,8 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
         </div>
       `;
 
-      let transport = null;
-      let fromHeader = null;
-
-      // 1. Try system SMTP
-      try {
-        const sysResult = await query("SELECT value FROM system_settings WHERE key = 'system_email_config'");
-        if (sysResult.rows.length) {
-          const cfg = JSON.parse(sysResult.rows[0].value);
-          const pass = cfg.pass ? decrypt(cfg.pass) : null;
-          if (cfg.host && cfg.user && pass) {
-            const policy = await getConnectionPolicy();
-            const sysResolved = await resolveForConnection(cfg.host, { allowPrivate: policy.allowPrivateHosts });
-            const sysTls = { rejectUnauthorized: true };
-            if (sysResolved.servername) sysTls.servername = sysResolved.servername;
-            transport = createSmtpTransport(sysResolved, {
-              port: cfg.port || 587,
-              secure: (cfg.port || 587) === 465,
-              auth: { user: cfg.user, pass }, tls: sysTls,
-            });
-            fromHeader = `${cfg.fromName || 'MailFlow'} <${cfg.fromEmail || cfg.user}>`;
-          }
-        }
-      } catch { /* fall through to personal account */ }
-
-      // 2. Fall back to the account owner's first personal SMTP account,
-      //    then any admin's first SMTP account (mirrors the invite email fallback).
-      if (!transport) {
-        const accountResult = await query(
-          `SELECT ea.* FROM email_accounts ea
-           JOIN users u ON ea.user_id = u.id
-           WHERE ea.enabled = true AND ea.smtp_host IS NOT NULL
-             AND (ea.user_id = $1 OR u.is_admin = true)
-           ORDER BY (ea.user_id = $1) DESC, ea.created_at
-           LIMIT 1`,
-          [user.id]
-        );
-        if (accountResult.rows.length) {
-          const acct = accountResult.rows[0];
-          let smtpAuth;
-          if ((acct.oauth_provider === 'microsoft' || acct.oauth_provider === 'google') && acct.oauth_access_token) {
-            smtpAuth = { type: 'OAuth2', user: acct.auth_user || acct.email_address, accessToken: decrypt(acct.oauth_access_token) };
-          } else {
-            smtpAuth = { user: acct.auth_user, pass: decrypt(acct.auth_pass) };
-          }
-          const policy = await getConnectionPolicy();
-          const acctResolved = await resolveMailServer(acct.smtp_host, acct, policy);
-          const acctTls = { rejectUnauthorized: policy.allowInsecureTls ? !acct.imap_skip_tls_verify : true };
-          if (acctResolved.servername) acctTls.servername = acctResolved.servername;
-          transport = createSmtpTransport(acctResolved, {
-            port: acct.smtp_port,
-            secure: acct.smtp_port === 465,
-            requireTLS: acct.smtp_port !== 465 && !policy.allowInsecureTls,
-            auth: smtpAuth, tls: acctTls,
-          });
-          fromHeader = `${acct.name} <${acct.email_address}>`;
-        }
-      }
-
-      if (!transport) throw new Error('No email transport available');
-      await transport.sendMail({ from: fromHeader, to: trimmed, subject: emailSubject, text: emailText, html: emailHtml });
-
-      await query('DELETE FROM password_reset_tokens WHERE user_id = $1', [user.id]);
-      await query(
-        'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)',
-        [user.id, tokenHash, expiresAt]
-      );
+      await sendSystemEmail({ to: trimmed, subject: emailSubject, text: emailText, html: emailHtml });
+      await saveResetLink(user.id, link, { recovery_email: trimmed, password_hash: user.password_hash });
     }
   } catch (err) {
     console.error('forgot-password error:', err.message);
@@ -1213,9 +1145,8 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
 router.post('/reset-password', authLimiter, async (req, res) => {
   const { token, password } = req.body;
   if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Token required' });
-  if (!password || typeof password !== 'string' || password.length < 8) {
-    return res.status(400).json({ error: 'Password must be at least 8 characters' });
-  }
+  const problem = passwordProblem(password);
+  if (problem) return res.status(400).json({ error: problem });
 
   const tokenHash = crypto.createHash('sha256').update(token.trim()).digest('hex');
   try {
@@ -1223,6 +1154,11 @@ router.post('/reset-password', authLimiter, async (req, res) => {
     // revoked together or not at all: a failure part-way must not leave a new password, a spent
     // link and tokens that survived, with nothing left to retry with.
     const reset = await withTransaction(async (client) => {
+      // The user first, then the link, as everything that changes an account does (passwordReset.js).
+      const { rows: owner } = await client.query(
+        'SELECT 1 FROM users WHERE id = (SELECT user_id FROM password_reset_tokens WHERE token_hash = $1) FOR UPDATE', [tokenHash]
+      );
+      if (!owner.length) return null;
       // Atomically consume the token — DELETE RETURNING prevents two concurrent resets
       // from both reading a valid token, both updating the password, and only then deleting.
       const tokenResult = await client.query(
@@ -1237,6 +1173,9 @@ router.post('/reset-password', authLimiter, async (req, res) => {
       const hash = await bcrypt.hash(password, 12);
       const { rows: [user] } = await client.query('SELECT username FROM users WHERE id = $1 FOR UPDATE', [id]);
       await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, id]);
+      // Any other link or sign-in code already sent stops working too.
+      await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [id]);
+      await client.query('DELETE FROM email_otp_tokens WHERE user_id = $1', [id]);
       // Revoke trusted devices, API tokens and, while password sign-in is on, linked single sign-on
       // identities here, and every session below, so a pre-existing (possibly attacker) session,
       // device, token or linked account can't survive a compromise-driven password reset (#714).
