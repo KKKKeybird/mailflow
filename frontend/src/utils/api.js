@@ -1,3 +1,4 @@
+import { trackUndoable } from './undoableAction.js';
 import { orderedRead } from './readOrder.js';
 
 const BASE = '/api';
@@ -191,6 +192,11 @@ async function endPushSubscription() {
   return sub?.endpoint ?? null;
 }
 
+// A request that takes mail out of a folder, or copies it from there: a copy that comes second finds
+// nothing to copy. Emptying a folder waits for these (settleUndoables, #954),
+// whichever feature sends them.
+const moving = (sent) => { trackUndoable(sent); return sent; };
+
 export const api = {
   webhooks: {
     get: () => request('GET', '/webhooks'),
@@ -275,7 +281,7 @@ export const api = {
   // TOTP / 2FA
   totp: {
     setup: () => request('GET', '/totp/setup'),
-    enable: (code) => request('POST', '/totp/enable', { code }),
+    enable: (code, confirm = {}) => request('POST', '/totp/enable', { code, ...confirm }),
     disable: (password) => request('POST', '/totp/disable', { password }),
     cancel: () => request('POST', '/totp/cancel'),
     challenge: (code, rememberDevice) => request('POST', '/auth/2fa/challenge', { code, rememberDevice }),
@@ -440,11 +446,11 @@ export const api = {
   bulkStar: (ids, starred) => request('POST', '/mail/messages/bulk-star', { ids, starred }),
   markStarred: (id, starred) => request('PATCH', `/mail/messages/${id}/star`, { starred }),
   markAllRead: (accountId, folder) => request('POST', '/mail/mark-all-read', { accountId, folder }),
-  deleteMessage: (id) => request('DELETE', `/mail/messages/${id}`),
-  bulkDelete: (ids) => request('POST', '/mail/messages/bulk-delete', { ids }),
-  bulkMove: (ids, folder) => request('POST', '/mail/messages/bulk-move', { ids, folder }),
-  copyMessage: (id, folder) => request('POST', `/mail/messages/${encodeURIComponent(id)}/copy`, { folder }),
-  bulkArchive: (ids) => request('POST', '/mail/messages/bulk-archive', { ids }),
+  deleteMessage: (id) => moving(request('DELETE', `/mail/messages/${id}`)),
+  bulkDelete: (ids) => moving(request('POST', '/mail/messages/bulk-delete', { ids })),
+  bulkMove: (ids, folder) => moving(request('POST', '/mail/messages/bulk-move', { ids, folder })),
+  copyMessage: (id, folder) => moving(request('POST', `/mail/messages/${encodeURIComponent(id)}/copy`, { folder })),
+  bulkArchive: (ids) => moving(request('POST', '/mail/messages/bulk-archive', { ids })),
   getUnreadCounts: () => request('GET', '/mail/unread-counts'),
 
   // Mailbox cleanup (read-only analysis; actual cleanup reuses bulkDelete above).
@@ -456,16 +462,16 @@ export const api = {
   // markSpam moves the message to the account's spam/junk folder and
   // records the decision in spam_training_log. markHam moves it back to
   // INBOX. No automatic classification runs here yet.
-  markSpam: (id) => request('POST', `/mail/messages/${id}/spam`),
-  markHam:  (id) => request('POST', `/mail/messages/${id}/ham`),
+  markSpam: (id) => moving(request('POST', `/mail/messages/${id}/spam`)),
+  markHam:  (id) => moving(request('POST', `/mail/messages/${id}/ham`)),
 
   getMessageHeaders: (id) => request('GET', `/mail/messages/${id}/headers`),
   getMessageBcc: (id) => request('GET', `/mail/messages/${id}/bcc`),
   // `withIds`: the other messages shown grouped with it, snoozed together (#923).
-  snoozeMessage: (id, until, withIds = []) => request('POST', `/mail/messages/${id}/snooze`, withIds.length ? { until, with: withIds } : { until }),
+  snoozeMessage: (id, until, withIds = []) => moving(request('POST', `/mail/messages/${id}/snooze`, withIds.length ? { until, with: withIds } : { until })),
   // The Snoozed view (#269): change when a snoozed message comes back, or bring it back now.
   changeSnooze: (id, until) => request('PATCH', `/mail/messages/${id}/snooze`, { until }),
-  unsnoozeMessage: (id) => request('POST', `/mail/messages/${id}/unsnooze`),
+  unsnoozeMessage: (id) => moving(request('POST', `/mail/messages/${id}/unsnooze`)),
 
   // Sanitized diagnostics report (server-owned sections; scoped to the user).
   diagnosticsReport: (salt) => request('POST', '/diagnostics/report', { salt }),
@@ -570,7 +576,7 @@ export const api = {
   // Server filters (#374): the Sieve scripts on an account's mail server, over ManageSieve.
   sieve: {
     status:      (accountId)               => request('GET',    `/sieve/${accountId}`),
-    saveSettings:(accountId, host, port)   => request('PUT',    `/sieve/${accountId}/settings`, { host, port }),
+    saveSettings:(accountId, host, port, password) => request('PUT', `/sieve/${accountId}/settings`, { host, port, ...(password ? { password } : {}) }),
     getScript:   (accountId, name)         => request('GET',    `/sieve/${accountId}/script?name=${encodeURIComponent(name)}`),
     saveScript:  (accountId, name, content, activate = false) => request('PUT', `/sieve/${accountId}/script`, { name, content, activate }),
     check:       (accountId, content)      => request('POST',   `/sieve/${accountId}/check`, { content }),
@@ -705,13 +711,13 @@ export const api = {
     return request('GET', `/gtd/sections${qs ? '?' + qs : ''}`);
   },
   gtdMetadata: (accountId, messageIds) => request('POST', '/gtd/metadata', { accountId, messageIds }),
-  gtdClassify: (messageId, state) => request('POST', '/gtd/classify', { messageId, state }),
-  gtdUndoClassify: (undoToken) => request('POST', '/gtd/classify/undo', undoToken),
-  gtdUnclassify: (messageId, state) => request('DELETE', '/gtd/classify', { messageId, state }),
+  gtdClassify: (messageId, state) => moving(request('POST', '/gtd/classify', { messageId, state })),
+  gtdUndoClassify: (undoToken) => moving(request('POST', '/gtd/classify/undo', undoToken)),
+  gtdUnclassify: (messageId, state) => moving(request('DELETE', '/gtd/classify', { messageId, state })),
   // GTD "done": strip the row's label(s) for these states, mark read, archive the INBOX
   // copy. id is the rail head's row id (its label-folder copy); the server resolves the
   // INBOX copy from the shared Message-ID.
-  gtdDone: (id, states) => request('POST', '/gtd/done', { id, states }),
+  gtdDone: (id, states) => moving(request('POST', '/gtd/done', { id, states })),
   gtdEnsureFolders: (accountId, folders) => request('POST', '/gtd/folders/ensure', { accountId, folders }),
 
   // Tags: definitions, and the tags on messages.

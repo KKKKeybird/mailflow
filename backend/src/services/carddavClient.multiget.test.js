@@ -100,3 +100,89 @@ describe('parseCardHrefs', () => {
     ]);
   });
 });
+
+describe('fetchAddressBookCards on a book too large for one response', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const tooLarge = () => ({ status: 207, ok: true, statusText: 'Multi-Status', body: (async function* () { const mb = new Uint8Array(1024 * 1024); for (let i = 0; i < 101; i++) yield mb; })() });
+  const serve = most => {
+    const batches = [];
+    safeFetch.mockImplementation(async (url, opts) => {
+      if (opts.method === 'PROPFIND') return reply(207, listing(ids));
+      if (opts.body.includes('addressbook-query')) return tooLarge();
+      const asked = [...opts.body.matchAll(/<href>[^<]*\/([^/<]+)<\/href>/g)].map(m => m[1]);
+      batches.push(asked.length);
+      return asked.length > most ? tooLarge() : reply(207, cardsFor(asked));
+    });
+    return batches;
+  };
+  const ids = Array.from({ length: 130 }, (_, i) => `c${i}`);
+
+  it('fetches it in parts, smaller ones when a part is too large, and misses no card', async () => {
+    const batches = serve(25);
+    const cards = await fetchAddressBookCards(creds);
+    expect(cards.map(c => c.vcard.match(/FN:Person (\S+)/)[1])).toEqual(ids);
+    expect(batches.slice(0, 2)).toEqual([100, 25]);
+  });
+
+  it('gives up when a single card is too large', async () => {
+    serve(0);
+    await expect(fetchAddressBookCards(creds)).rejects.toThrow(/more than 100 MB/);
+  });
+});
+
+describe('fetchAddressBookCards when a multiget leaves cards out or adds some', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const serve = answer => safeFetch.mockImplementation(async (url, opts) => {
+    if (opts.method === 'PROPFIND') return reply(207, listing(['a', 'b', 'c']));
+    return opts.body.includes('addressbook-query') ? reply(400) : reply(207, answer);
+  });
+  it('refuses fewer answers than it asked for', async () => {
+    serve(cardsFor(['a', 'c']));
+    await expect(fetchAddressBookCards(creds)).rejects.toThrow(/incomplete/);
+  });
+  it('takes each card once from a server that answers with the whole book every time', async () => {
+    const all = Array.from({ length: 150 }, (_, i) => `c${i}`);
+    safeFetch.mockImplementation(async (url, opts) => {
+      if (opts.method === 'PROPFIND') return reply(207, listing(all));
+      return opts.body.includes('addressbook-query') ? reply(400) : reply(207, cardsFor(all));
+    });
+    expect(await fetchAddressBookCards(creds)).toHaveLength(150);
+  });
+});
+
+describe('fetchAddressBookCards matches answers to the cards it asked for', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const serve = (listed, answer) => safeFetch.mockImplementation(async (url, opts) => {
+    if (opts.method === 'PROPFIND') return reply(207, listing(listed));
+    return opts.body.includes('addressbook-query') ? reply(400) : reply(207, answer);
+  });
+  it('refuses an answer in which a repeated card hides a missing one', async () => {
+    serve(['a', 'b', 'c'], cardsFor(['a', 'a', 'c']));
+    await expect(fetchAddressBookCards(creds)).rejects.toThrow(/incomplete/);
+  });
+  it('takes a listing that repeats a card, and an href encoded another way', async () => {
+    serve(['a', 'a', 'b%40x'], cardsFor(['a', 'b@x']));
+    expect(await fetchAddressBookCards(creds)).toHaveLength(2);
+  });
+});
+
+describe('fetchAddressBookCards keeps cards apart and misses none', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const serve = (listed, answer) => safeFetch.mockImplementation(async (url, opts) => {
+    if (opts.method === 'PROPFIND') return reply(207, listing(listed));
+    return opts.body.includes('addressbook-query') ? reply(400) : reply(207, answer);
+  });
+  it('tells hrefs apart by their query, and an encoded slash from a real one', async () => {
+    const ids = ['card?id=1', 'card?id=2', 'x%2Fy', 'x/y'];
+    serve(ids, cardsFor(ids));
+    expect(await fetchAddressBookCards(creds)).toHaveLength(4);
+  });
+  it('refuses a card answered without its data, and takes one said to have none', async () => {
+    const bare = extra => cardsFor(['a']).replace('</d:multistatus>', `<d:response><d:href>/carddav/v1/principals/u@example.com/lists/default/b</d:href>
+      <d:propstat><d:prop><d:getetag>"e"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>${extra}</d:response></d:multistatus>`);
+    serve(['a', 'b'], bare(''));
+    await expect(fetchAddressBookCards(creds)).rejects.toThrow(/incomplete/);
+    serve(['a', 'b'], bare('<d:propstat><d:prop><c:address-data/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>'));
+    expect(await fetchAddressBookCards(creds)).toHaveLength(1);
+  });
+});

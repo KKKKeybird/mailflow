@@ -78,7 +78,8 @@
       "submit": "Enviar link de redefinição",
       "sending": "Enviando…",
       "sentDesc": "Se existir uma conta com esse e-mail de recuperação, você receberá um link de redefinição em breve.",
-      "backToLogin": "← Voltar ao login"
+      "backToLogin": "← Voltar ao login",
+      "unavailable": "Este servidor não pode enviar e-mails de redefinição de senha. Peça ao administrador que defina uma nova senha para você."
     },
     "resetPassword": {
       "title": "Definir nova senha",
@@ -680,6 +681,7 @@
     "renameFailed": "Falha ao renomear",
     "deleteFailed": "Falha ao excluir",
     "emptyFailed": "Falha ao esvaziar",
+    "emptyWaiting": "Suas últimas alterações ainda estão sendo salvas. Tente esvaziar a pasta novamente em instantes.",
     "emptying": "Esvaziando \"{{name}}\"…",
     "emptied": "Pasta esvaziada",
     "backToAccounts": "Voltar às contas",
@@ -916,6 +918,7 @@
     }
   },
   "notifications": {
+    "openFailed": "Não foi possível abrir esta mensagem.",
     "newMessage": "Nova mensagem"
   },
   "signatureEditor": {
@@ -1192,7 +1195,8 @@
       "deleteScheduled": "Mensagens agendadas ainda não enviadas que são excluídas com ela: {{n}}.",
       "deleteTitle": "Remover a conta?",
       "deleteBody": "Todas as mensagens sincronizadas desta conta serão excluídas. Isso não pode ser desfeito.",
-      "deleteConfirm": "Remover"
+      "deleteConfirm": "Remover",
+      "errorPasswordForServer": "Você alterou um servidor de e-mail. Digite a senha dele novamente, para que a senha salva não seja enviada a outro servidor."
     },
     "folderMappings": {
       "title": "Mapeamento de pastas",
@@ -1529,7 +1533,9 @@
       },
       "eventAdminUserCreate": "Usuário adicionado",
       "eventPasswordChanged": "Senha trocada",
-      "eventPasswordChangeFail": "Falha ao trocar a senha"
+      "eventPasswordChangeFail": "Falha ao trocar a senha",
+      "recoveryNoSystemEmail": "Este servidor não pode enviar e-mails de redefinição de senha nem códigos de acesso até que um administrador configure o e-mail do sistema.",
+      "eventAdminPasswordResetLink": "Link de redefinição de senha criado"
     },
     "apiTokens": {
       "title": "Tokens de API",
@@ -1829,7 +1835,8 @@
       "testOk": "Conexão bem-sucedida",
       "testFail": "Falha na conexão",
       "saved": "Configurações de e-mail do sistema salvas",
-      "removed": "Configurações de e-mail do sistema removidas"
+      "removed": "Configurações de e-mail do sistema removidas",
+      "resetNote": "Os e-mails de redefinição de senha são enviados somente pelo e-mail do sistema."
     },
     "sso": {
       "title": "Login único (SSO)",
@@ -2769,6 +2776,7 @@
       "auth": "O servidor ManageSieve rejeitou o usuário ou a senha.",
       "noPlain": "O servidor ManageSieve não oferece login com senha.",
       "protocol": "O servidor ManageSieve enviou uma resposta que o MailFlow não entende."
-    }
+    },
+    "mailboxPassword": "Senha da caixa de correio"
   }
 }

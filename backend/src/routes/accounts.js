@@ -114,12 +114,13 @@ function safeAccount(row) {
   // Sanitize on read so legacy values stored before the write-time sanitizer are safe
   if (obj.signature) obj.signature = sanitizeSignature(obj.signature);
   obj.proxy_password_set = !!(row.proxy_password || row.proxy_password_set);
+  obj.has_smtp_password = !!row.smtp_auth_pass; // whether, never what
   return obj;
 }
 
 router.get('/', async (req, res) => {
   const result = await query(
-    `SELECT ${SAFE_FIELDS.join(', ')}, proxy_password IS NOT NULL AS proxy_password_set
+    `SELECT ${SAFE_FIELDS.join(', ')}, proxy_password IS NOT NULL AS proxy_password_set, smtp_auth_pass IS NOT NULL AS has_smtp_password
      FROM email_accounts WHERE user_id = $1 ORDER BY sort_order, created_at`,
     [req.session.userId]
   );
@@ -253,6 +254,23 @@ export const OAUTH_OWNED_FIELDS = [
   'auth_pass', 'smtp_auth_user', 'smtp_auth_pass',
 ];
 
+const sameHost = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+// Whether these updates would send a saved password to a server it was not entered for: the name of
+// the password to enter again, or null. IMAP signs in with auth_pass; SMTP with smtp_auth_pass when
+// the account has one, else with auth_pass, so removing smtp_auth_pass moves auth_pass there too.
+export function passwordToReenter(owned, updates) {
+  if (owned.oauth_provider) return null;
+  const entered = field => typeof updates[field] === 'string' && updates[field] !== '';
+  if (updates.imap_host && !sameHost(updates.imap_host, owned.imap_host) && !entered('auth_pass')) return 'auth_pass';
+  const smtpHost = 'smtp_host' in updates ? updates.smtp_host : owned.smtp_host;
+  if (!smtpHost) return null;
+  const separate = 'smtp_auth_pass' in updates ? !!updates.smtp_auth_pass : !!owned.smtp_auth_pass;
+  const used = separate ? 'smtp_auth_pass' : 'auth_pass';
+  const moved = !sameHost(smtpHost, owned.smtp_host) || (!separate && !!owned.smtp_auth_pass);
+  return moved && !entered(used) ? used : null;
+}
+
 // The sidebar order of all the user's accounts, first to last (#695).
 router.patch('/order', async (req, res) => {
   const { ids } = req.body || {};
@@ -274,8 +292,11 @@ router.put('/:id', async (req, res) => {
   const { id } = req.params;
   const updates = { ...req.body };
 
-  // Verify ownership.
-  const owned = await findOwnedAccount(req.session.userId, id);
+  // Verify ownership. The connection/credential columns come along so a reconnect can be decided
+  // by whether one actually changed, not merely by its presence in the posted form (see below).
+  const owned = await findOwnedAccount(req.session.userId, id, {
+    columns: 'id, oauth_provider, enabled, auth_user, imap_host, imap_port, imap_tls, imap_skip_tls_verify, smtp_host, smtp_auth_pass, proxy_type, proxy_host, proxy_port, proxy_username, proxy_password',
+  });
   if (!owned) return res.status(404).json({ error: 'Account not found' });
   if (owned.oauth_provider) {
     for (const field of OAUTH_OWNED_FIELDS) delete updates[field];
@@ -379,6 +400,16 @@ router.put('/:id', async (req, res) => {
     if (r.requiresReconnect) pluginRequiresReconnect = true;
   }
 
+  const reenter = passwordToReenter(owned, updates);
+  if (reenter) {
+    return res.status(400).json({
+      error: reenter === 'smtp_auth_pass'
+        ? 'Enter the SMTP password again to change the SMTP server'
+        : 'Enter the account password again to change its mail server',
+      code: 'password_required', field: reenter,
+    });
+  }
+
   const sets = [];
   const values = [];
   let i = 1;
@@ -400,12 +431,17 @@ router.put('/:id', async (req, res) => {
   // re-read the row for the response base instead of running an empty UPDATE.
   let updated;
   if (sets.length) {
-    values.push(id);
+    values.push(id, owned.imap_host ?? null, owned.smtp_host ?? null, owned.smtp_auth_pass ?? null);
+    // Only while the servers and the SMTP password are what passwordToReenter judged: two requests
+    // at once could otherwise move a saved password in two steps, neither of which does it alone.
     const result = await query(
-      `UPDATE email_accounts SET ${sets.join(', ')} WHERE id = $${i} RETURNING *`,
+      `UPDATE email_accounts SET ${sets.join(', ')} WHERE id = $${i}
+         AND imap_host IS NOT DISTINCT FROM $${i + 1} AND smtp_host IS NOT DISTINCT FROM $${i + 2}
+         AND smtp_auth_pass IS NOT DISTINCT FROM $${i + 3} RETURNING *`,
       values
     );
     updated = result.rows[0];
+    if (!updated) return res.status(409).json({ error: 'The account was changed meanwhile. Try again.' });
   } else {
     const reread = await query('SELECT * FROM email_accounts WHERE id = $1', [id]);
     updated = reread.rows[0];

@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   openError: null,
   opened: [],
   hold: null,
+  limited: false,
 }));
 
 vi.mock('../middleware/auth.js', () => ({
@@ -31,6 +32,7 @@ vi.mock('../services/hostValidation.js', () => ({
   }),
   validateHost: vi.fn(async (host, { allowPrivate }) => (host.startsWith('10.') && !allowPrivate ? 'Private or reserved IP addresses are not allowed' : null)),
 }));
+vi.mock('../services/rateLimiter.js', () => ({ consume: vi.fn(async () => ({ limited: state.limited, resetMs: 1000 })), reset: vi.fn() }));
 vi.mock('../services/manageSieve.js', async (importOriginal) => {
   const real = await importOriginal();
   return {
@@ -85,6 +87,7 @@ beforeEach(() => {
   state.openError = null;
   state.opened = [];
   state.hold = null;
+  state.limited = false;
   query.mockClear();
 });
 
@@ -249,14 +252,31 @@ describe('scripts', () => {
 describe('PUT /api/sieve/:accountId/settings', () => {
   it('stores a host and port, and stores the defaults as empty', async () => {
     state.policy.allowNonstandardPorts = true;
-    let r = await call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: ' sieve.example.com ', port: '2000' });
+    let r = await call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: ' sieve.example.com ', port: '2000', password: 'plain:enc' });
     expect(r.body.settings).toMatchObject({ host: 'sieve.example.com', port: 2000 });
-    expect(query.mock.calls[0][1]).toEqual(['sieve.example.com', 2000, ACCOUNT_ID, 'owner']);
+    expect(query.mock.calls[0][1]).toEqual(['sieve.example.com', 2000, ACCOUNT_ID, 'owner', state.account.auth_pass ?? null, state.account.imap_host ?? null, state.account.sieve_host ?? null]);
     r = await call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: 'MAIL.example.com', port: 4190 });
     expect(r.body.settings).toMatchObject({ host: null, port: null });
-    expect(query.mock.calls[1][1]).toEqual([null, null, ACCOUNT_ID, 'owner']);
+    expect(query.mock.calls[1][1].slice(0, 4)).toEqual([null, null, ACCOUNT_ID, 'owner']);
     r = await call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: '', port: '' });
     expect(r.body.settings).toMatchObject({ host: null, port: null });
+  });
+
+  it('takes the mailbox password for another server, and only the saved one', async () => {
+    const save = body => call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: 'sieve.example.com', ...body });
+    for (const password of [undefined, '', 'wrong', ['plain:enc']]) {
+      expect(await save({ password })).toMatchObject({ status: 400, body: { code: 'password_required' } });
+    }
+    state.limited = true;
+    expect((await save({ password: 'plain:enc' })).status).toBe(429);
+    expect(query).not.toHaveBeenCalled();
+    state.account.sieve_host = 'sieve.example.com'; // the server it already uses
+    expect((await save({ port: '' })).status).toBe(200);
+  });
+
+  it('says so when the account changed while it was checking', async () => {
+    query.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    expect((await call('PUT', `/api/sieve/${ACCOUNT_ID}/settings`, { host: '', port: '' })).status).toBe(409);
   });
 
   it('applies the IMAP host and port rules', async () => {

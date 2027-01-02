@@ -9,7 +9,9 @@
 //   /carddav/{userId}/{bookId}/    → PROPFIND, REPORT (list/sync VCards)
 //   /carddav/{userId}/{bookId}/{uid}.vcf → GET, PUT, DELETE
 
-import { Router } from 'express';
+import express, { Router } from 'express';
+import { XMLParser } from 'fast-xml-parser';
+import { decodeXmlCharRefs } from '../services/carddavClient.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { query } from '../services/db.js';
@@ -205,20 +207,12 @@ function sendXml(res, status, xml) {
      .send(xml);
 }
 
-// Collect the request body as a string by reading the raw stream.
-// We do not go through express.json/text — CardDAV uses custom content types.
-function rawBody(req) {
-  return new Promise((resolve, reject) => {
-    // If a body parser already collected it (unlikely here), use it.
-    if (typeof req.body === 'string') return resolve(req.body);
-    if (Buffer.isBuffer(req.body)) return resolve(req.body.toString('utf8'));
-    let data = '';
-    req.setEncoding('utf8');
-    req.on('data', chunk => { data += chunk; });
-    req.on('end', () => resolve(data));
-    req.on('error', reject);
-  });
-}
+// The request body as a string, whatever its content type, up to a limit: a contact with a photo is
+// well under it, and so is a REPORT naming tens of thousands of cards. Without one, a signed-in
+// user could make the server hold, parse and store 50 MB per request.
+export const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const readBody = express.text({ type: () => true, limit: MAX_BODY_BYTES });
+const bodyOf = req => (typeof req.body === 'string' ? req.body : '');
 
 // ── OPTIONS (broadcast CardDAV support) ──────────────────────────────────────
 
@@ -320,9 +314,35 @@ router.propfind('/:userId/:bookId/', async (req, res) => {
   sendXml(res, 207, multistatus([bookResponse, ...cardResponses]));
 });
 
-// ── REPORT /{userId}/{bookId}/ (addressbook-query / sync-collection) ──────────
+// What a REPORT asks for: its kind, and for an addressbook-multiget the cards it names, each once, as
+// { href, uid } (uid null for what cannot be a card of the book). Throws on a multiget that cannot be
+// read; anything else unreadable has no kind, and is answered with the whole book.
+const reportParser = new XMLParser({ removeNSPrefix: true, processEntities: { maxTotalExpansions: 1_000_000 } });
+function readReport(body, bookPath) {
+  let doc;
+  try { doc = reportParser.parse(body, true); } catch (err) {
+    if (body.includes('addressbook-multiget')) throw err;
+    return { kind: null, named: null };
+  }
+  const kind = Object.keys(doc ?? {}).find(name => !name.startsWith('?')) ?? null;
+  if (kind !== 'addressbook-multiget') return { kind, named: null };
+  const named = new Map();
+  for (const raw of [doc[kind]?.href ?? []].flat()) {
+    let href = decodeXmlCharRefs(String(raw)).trim(), uid = null;
+    try {
+      const { pathname } = new URL(href, 'http://mailflow.invalid');
+      if (pathname.startsWith(bookPath)) uid = decodeURIComponent(pathname.slice(bookPath.length)).replace(/\.vcf$/i, '');
+    } catch { /* not a card */ }
+    if (!uid || uid.includes('\0')) uid = null; // PostgreSQL text cannot hold a NUL
+    else href = `${bookPath}${encodeURIComponent(uid)}.vcf`;
+    named.set(href, { href, uid });
+  }
+  return { kind, named: [...named.values()] };
+}
 
-router.report('/:userId/:bookId/', async (req, res) => {
+// ── REPORT /{userId}/{bookId}/ (addressbook-query / multiget / sync-collection) ─
+
+router.report('/:userId/:bookId/', readBody, async (req, res) => {
   const userId = req.cardavUserId;
   if (req.params.userId !== userId) return res.status(403).end();
 
@@ -330,14 +350,14 @@ router.report('/:userId/:bookId/', async (req, res) => {
   if (!book) return res.status(404).end();
   const bookPath = `/carddav/${userId}/${book.id}/`;
 
-  const body = await rawBody(req);
-  const isSyncCollection = body.includes('sync-collection');
+  const body = bodyOf(req);
+  let kind, named;
+  try { ({ kind, named } = readReport(body, bookPath)); } catch { return res.status(400).end(); }
 
-  // Fetch all contacts with their vCard data.
-  const contacts = await query(
-    'SELECT uid, vcard, etag FROM contacts WHERE address_book_id = $1',
-    [book.id]
-  );
+  // The contacts a multiget names, or all of them, with their vCard data.
+  const contacts = named
+    ? await query('SELECT uid, vcard, etag FROM contacts WHERE address_book_id = $1 AND uid = ANY($2::text[])', [book.id, named.map(n => n.uid).filter(Boolean)])
+    : await query('SELECT uid, vcard, etag FROM contacts WHERE address_book_id = $1', [book.id]);
 
   const cardResponses = contacts.rows.map(c => {
     const href = `${bookPath}${encodeURIComponent(c.uid)}.vcf`;
@@ -351,7 +371,7 @@ router.report('/:userId/:bookId/', async (req, res) => {
     ]);
   });
 
-  if (isSyncCollection) {
+  if (kind === 'sync-collection') {
     const xml = [
       xmlHeader(),
       `<D:multistatus xmlns:D="${DAV_NS}" xmlns:C="${CARD_NS}">`,
@@ -362,7 +382,10 @@ router.report('/:userId/:bookId/', async (req, res) => {
     return sendXml(res, 207, xml);
   }
 
-  sendXml(res, 207, multistatus(cardResponses));
+  const found = new Set(contacts.rows.map(c => c.uid));
+  const missing = (named ?? []).filter(n => !found.has(n.uid))
+    .map(n => response(n.href, ['<D:status>HTTP/1.1 404 Not Found</D:status>']));
+  sendXml(res, 207, multistatus([...cardResponses, ...missing]));
 });
 
 // ── GET /{userId}/{bookId}/{uid}.vcf ─────────────────────────────────────────
@@ -390,12 +413,12 @@ router.get('/:userId/:bookId/:filename', async (req, res) => {
 
 // ── PUT /{userId}/{bookId}/{uid}.vcf (create or update) ──────────────────────
 
-router.put('/:userId/:bookId/:filename', async (req, res) => {
+router.put('/:userId/:bookId/:filename', readBody, async (req, res) => {
   const userId = req.cardavUserId;
   if (req.params.userId !== userId) return res.status(403).end();
 
   const uid  = req.params.filename.replace(/\.vcf$/i, '');
-  const body = await rawBody(req);
+  const body = bodyOf(req);
   if (!body.trim()) return res.status(400).end();
 
   const parsed = parseVCard(body);
@@ -500,6 +523,13 @@ router.delete('/:userId/:bookId/:filename', async (req, res) => {
     console.error('CardDAV DELETE error:', err);
     res.status(500).end();
   }
+});
+
+// A body readBody refused: too large (413), or one it cannot decode. Its errors name a type; any
+// other error goes on to be logged.
+router.use((err, _req, res, next) => {
+  if (!/^(entity|encoding|charset|request)\./.test(err.type || '') || !(err.status < 500)) return next(err);
+  res.status(err.status).end();
 });
 
 export default router;

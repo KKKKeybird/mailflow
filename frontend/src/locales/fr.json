@@ -78,7 +78,8 @@
       "submit": "Envoyer le lien",
       "sending": "Envoi…",
       "sentDesc": "Si un compte avec cette adresse existe, vous recevrez un lien de réinitialisation.",
-      "backToLogin": "← Retour à la connexion"
+      "backToLogin": "← Retour à la connexion",
+      "unavailable": "Ce serveur ne peut pas envoyer d'e-mails de réinitialisation du mot de passe. Demandez à son administrateur de vous définir un nouveau mot de passe."
     },
     "resetPassword": {
       "title": "Nouveau mot de passe",
@@ -680,6 +681,7 @@
     "renameFailed": "Échec du renommage",
     "deleteFailed": "Échec de la suppression",
     "emptyFailed": "Échec du vidage",
+    "emptyWaiting": "Vos dernières modifications sont encore en cours d’enregistrement. Réessayez de vider le dossier dans un instant.",
     "emptying": "Vidage de « {{name}} »…",
     "emptied": "Dossier vidé",
     "backToAccounts": "Retour aux comptes",
@@ -916,6 +918,7 @@
     }
   },
   "notifications": {
+    "openFailed": "Impossible d’ouvrir ce message.",
     "newMessage": "Nouveau message"
   },
   "signatureEditor": {
@@ -1192,7 +1195,8 @@
       "deleteScheduled": "Messages programmés pas encore envoyés supprimés avec lui : {{n}}.",
       "deleteTitle": "Retirer le compte ?",
       "deleteBody": "Tous les messages synchronisés de ce compte seront supprimés. Cette action est irréversible.",
-      "deleteConfirm": "Retirer"
+      "deleteConfirm": "Retirer",
+      "errorPasswordForServer": "Vous avez changé un serveur de messagerie. Saisissez à nouveau son mot de passe, afin que celui enregistré ne soit pas envoyé à un autre serveur."
     },
     "folderMappings": {
       "title": "Mappage des dossiers",
@@ -1529,7 +1533,9 @@
       },
       "eventAdminUserCreate": "Utilisateur ajouté",
       "eventPasswordChanged": "Mot de passe changé",
-      "eventPasswordChangeFail": "Échec du changement de mot de passe"
+      "eventPasswordChangeFail": "Échec du changement de mot de passe",
+      "recoveryNoSystemEmail": "Ce serveur ne peut envoyer ni e-mails de réinitialisation du mot de passe ni codes de connexion tant qu'un administrateur n'a pas configuré l'e-mail système.",
+      "eventAdminPasswordResetLink": "Lien de réinitialisation du mot de passe créé"
     },
     "apiTokens": {
       "title": "Jetons d'API",
@@ -1829,7 +1835,8 @@
       "testOk": "Connexion réussie",
       "testFail": "Échec de la connexion",
       "saved": "Paramètres de courriel système enregistrés",
-      "removed": "Paramètres de courriel système supprimés"
+      "removed": "Paramètres de courriel système supprimés",
+      "resetNote": "Les e-mails de réinitialisation du mot de passe sont envoyés uniquement par l'e-mail système."
     },
     "sso": {
       "title": "Authentification unique",
@@ -2769,6 +2776,7 @@
       "auth": "Le serveur ManageSieve a refusé l'identifiant ou le mot de passe.",
       "noPlain": "Le serveur ManageSieve ne propose pas la connexion par mot de passe.",
       "protocol": "Le serveur ManageSieve a envoyé une réponse que MailFlow ne comprend pas."
-    }
+    },
+    "mailboxPassword": "Mot de passe de la boîte mail"
   }
 }

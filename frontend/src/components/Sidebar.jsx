@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import AccountMark from './AccountMark.jsx';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/index.js';
@@ -31,7 +31,7 @@ import { ArchiveIcon, MenuPopup } from './MessageActions.jsx';
 import { SCHEDULED_VIEW } from '../utils/scheduledCompose.js';
 import { SendLaterIcon } from './SendLater.jsx';
 import { describeAccountError, needsSignIn } from '../utils/accountErrors.js';
-import { holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import { holdUndoable, releaseUndoable, settleUndoables, tracksUndoable, undoablesPending, undoablesStarted, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { holdRemoval } from '../utils/pendingDeletes.js';
 
 const ICONS = {
@@ -335,7 +335,7 @@ export default function Sidebar() {
     return () => document.removeEventListener('dragend', clear);
   }, [clearFolderDrag]);
 
-  const handleMsgDrop = useCallback(async (e, targetAccountId, targetFolder) => {
+  const holdMsgDrop = useCallback(async (e, targetAccountId, targetFolder) => {
     e.preventDefault();
     setMsgDragTarget(null);
     const raw = e.dataTransfer.getData('application/x-mailflow-message');
@@ -447,6 +447,7 @@ export default function Sidebar() {
       },
     });
   }, [t]);
+  const handleMsgDrop = useMemo(() => tracksUndoable(holdMsgDrop), [holdMsgDrop]);
 
   const [showProfile, setShowProfile] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -676,16 +677,32 @@ export default function Sidebar() {
     });
   };
 
-  const handleEmptyFolder = (accountId, folderPath) => {
+  const handleEmptyFolder = async (accountId, folderPath) => {
+    // Actions still in their undo window go first, and are answered before the confirmation
+    // opens: an email just rescued from Spam or Trash is only moved out when its timer fires,
+    // and emptying the folder before then deletes it for good (#954). A rescue that fails is
+    // back in the folder, with its error shown, before anyone confirms emptying it.
+    if (!(await settleUndoables())) {
+      addNotification({ type: 'error', title: t('sidebar.emptyFailed'), body: t('sidebar.emptyWaiting') });
+      return;
+    }
     const account = accounts.find(a => a.id === accountId);
     // The name the folder has in the sidebar, so emptying the "Deleted Items" it labels Trash
     // asks about and reports Trash (#623).
     const name = folderDisplayNameForPath(folderPath, t, account?.folder_mappings, folders[accountId]);
     const accountLabel = account?.name || account?.email_address || '';
+    const askedAt = undoablesStarted();
     setConfirmDialog({
       message: t('sidebar.confirmEmpty', { name }),
       account: accountLabel,
       onConfirm: async () => {
+        // An action taken since the question was asked goes first as well, and then it is asked
+        // again, even when it is already over: if it failed, its email is back in the folder, and the
+        // error is behind this question.
+        if (undoablesPending() || undoablesStarted() !== askedAt) {
+          await handleEmptyFolder(accountId, folderPath);
+          return;
+        }
         try {
           // The server empties in the background now (202) and broadcasts folder_emptied when
           // done, so the UI never blocks on a large folder. Show progress; the WebSocket handler

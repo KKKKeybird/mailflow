@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 // its own. GHSA-v67x-j275-jpxj / GHSA-mwj9-qc6h-h734: an account with an authenticator could be
 // signed in with a code emailed to its recovery address. GHSA-48gw-3xw6-9v67: single sign-on
 // skipped the user's authenticator and the admin's 2FA policy.
-vi.mock('../services/db.js', () => ({ query: vi.fn(), pool: { connect: vi.fn() }, withTransaction: vi.fn() }));
+vi.mock('../services/db.js', () => { const query = vi.fn(); return { query, pool: { connect: vi.fn() }, withTransaction: fn => fn({ query }) }; });
 vi.mock('../index.js', () => ({ imapManager: { connectAllForUser: vi.fn() } }));
 vi.mock('../services/encryption.js', () => ({ decrypt: v => v, encrypt: v => v, isEncrypted: () => false }));
 vi.mock('../services/pushNotifications.js', () => ({ pushConfigured: false }));
@@ -67,9 +67,16 @@ function db(sql, params = []) {
     Object.assign(user, { totp_secret: params[0], totp_enabled: true });
     return { rows: [{ id: user.id }] };
   }
+  if (sql.startsWith('SELECT recovery_email, password_hash FROM users WHERE id = $1 FOR UPDATE')) return { rows: [{ recovery_email: user.recovery_email, password_hash: user.password_hash }] };
+  if (sql.startsWith('SELECT password_hash FROM users WHERE id')) return { rows: [{ password_hash: user.password_hash }] };
   if (sql.startsWith('DELETE FROM email_otp_tokens')) { otpHashes = []; return { rows: [] }; }
   if (sql.startsWith('INSERT INTO email_otp_tokens')) { otpHashes.push(params[1]); return { rows: [] }; }
   if (sql.includes('FROM email_otp_tokens')) return { rows: otpHashes.includes(params[1]) ? [{ id: 'otp-1' }] : [] };
+  if (sql.startsWith('UPDATE email_otp_tokens')) { // one statement: whoever gets the row has used it
+    const had = otpHashes.includes(params[1]);
+    otpHashes = otpHashes.filter(h => h !== params[1]);
+    return { rows: had ? [{ id: 'otp-1' }] : [] };
+  }
   if (sql.includes('FROM user_identities WHERE issuer')) return { rows: [{ user_id: user.id }] };
   return { rows: [] };
 }
@@ -185,6 +192,23 @@ describe('password sign-in: an emailed code never replaces the authenticator', (
     const ok = await b.post('/api/auth/2fa/verify-email-otp', { code });
     expect(ok.status).toBe(200);
     expect((await b.session()).userId).toBe('u1');
+  });
+
+  it('an emailed code signs in once, also when sent twice at the same moment', async () => {
+    settings.mfa_enforcement = 'required';
+    const [a, b] = [browser(), browser()];
+    for (const x of [a, b]) await x.post('/api/auth/login', { username: 'alice', password: PASSWORD });
+    const code = emailedCode();
+    const results = await Promise.all([a, b].map(x => x.post('/api/auth/2fa/verify-email-otp', { code })));
+    expect(results.map(r => r.status).sort()).toEqual([200, 401]);
+  });
+
+  it('says the code was not sent when the recovery email changed on its way', async () => {
+    settings.mfa_enforcement = 'required';
+    sendSystemEmail.mockImplementationOnce(async () => { user.recovery_email = 'new@example.net'; });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await browser().post('/api/auth/login', { username: 'alice', password: PASSWORD })).json).toMatchObject({ requiresEmailOTP: true, emailSendFailed: true });
+    error.mockRestore();
   });
 
   it('when the code cannot be emailed, the sign-in fails closed: it waits for a code, and one an admin issues completes it', async () => {

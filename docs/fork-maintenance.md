@@ -3,7 +3,7 @@
 ## Ownership and baseline
 
 Repository: `KKKKeybird/mailflow`; maintained branch: `main`; upstream: `maathimself/mailflow`.
-Current upstream baseline: `v4.8.2`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
+Current upstream baseline: `v4.8.4`. Sender grouping comes from `feat/sender-grouping-performance` at `84be8b0` (including indexed live-query optimizations), not the older grouping branch or design experiments. Other feature branches are not part of this fork's maintained scope.
 
 ## Sync policy
 
@@ -208,3 +208,11 @@ Android and Electron notification opens now retain the selected message in the s
 Keep migration `0088_inbox_rule_forwards_identity` under its full filename (93 to 94 migrations). It backfills forwarding history for messages still stored at upgrade time. After restoring a pre-4.8.2 backup, review automatic forwards before running rules again. Previously scheduled forwards may still contain Bcc headers in attached messages. Cancel and recreate those sends if needed.
 
 Web and authorized MCP sends share the same handler and retain the idempotency key after an unconfirmed delivery. Known contacts now contribute to rule scoring, with the fork's model-first decision and move safeguards unchanged. An empty IMAP fetch retries the structure on the same connection. The benchmark and CI use the v4.8.2 upstream tag.
+
+## Integration: v4.8.4
+
+Includes the v4.8.3 mail display and folder-emptying fixes. Keep migration `0089_message_search_fts_index` under its original filename (94 to 95 migrations). The list benchmark and CI use v4.8.4. Both lockfile root versions follow the package manifests.
+
+Password reset links use System Email exclusively. Account edits retain the proxy settings and require re-entering credentials when switching mail servers. The account list exposes separate SMTP and proxy password presence flags. Image reference lookups use the upstream stored-HTML cleanup and the fork's bounded cache.
+
+A missing non-INBOX folder on a usable connection does not delay other checks. Shared connections back off on other failures. Proxy accounts leasing a connection per folder keep the normal interval after a successful INBOX observation. Undoable moves retain the selected sender row context, and native notification opens continue to use the independent reading cache.

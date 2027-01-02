@@ -14,6 +14,7 @@ import { useMobile, useCoarsePointer } from '../hooks/useMobile.js';
 import { isAccountInUnifiedInbox } from '../utils/unifiedInbox.js';
 import { shouldSyncFolder, folderSyncKey } from '../utils/folderSync.js';
 import { resolveThreadMessages } from '../utils/threadActions.js';
+import { bulkChunks, bulkDeleteAll } from '../utils/bulkDelete.js';
 import { keepDraftsApart, snoozeCompanions } from '../utils/conversationActions.js';
 import { unreadDeltaByAccount } from '../utils/countSnapshots.js';
 import { createClaimQueue } from '../utils/listRefreshClaims.js';
@@ -77,9 +78,10 @@ import {
   invalidateThreadLoad,
   isCurrentThreadLoad,
 } from '../utils/threadedArchive.js';
-import { createUndoableCommit, holdUndoable, releaseUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
+import { createUndoableCommit, holdUndoable, registerUndoableSettler, releaseUndoable, trackUndoable, tracksUndoable, UNDO_COMMIT_DELAY_MS } from '../utils/undoableAction.js';
 import { resolveConversationSelection, selectListedMessage } from '../utils/conversation.js';
 import { spamFolderPaths, selectionSpamAction } from '../utils/spamFolders.js';
+import { formatRecipient } from '../utils/recipientInput.js';
 
 // Folder icon for move picker
 function FolderIcon({ specialUse, size = 13 }) {
@@ -1197,7 +1199,7 @@ function MailboxList() {
   }, [updateMessage]);
 
   // Undo-able delete: optimistically remove, delay the API call by 4.5s so user can undo
-  const scheduleDelete = useCallback(async (message) => {
+  const holdDelete = useCallback(async (message) => {
     const tid = message.thread_id || message.id;
     const isThreadRow = isThreadListRow(message);
     const key = isThreadRow ? `thread:${tid}` : message.id;
@@ -1232,11 +1234,11 @@ function MailboxList() {
       : (inboxUnreadByAccount(deleteMessages).get(message.account_id) || 0);
     if (unreadDelta > 0) decrementUnread(message.account_id, unreadDelta, { undoable: true });
 
-    const timer = setTimeout(async () => {
+    const runDelete = async () => {
       pendingDeleteTimers.current.delete(key);
       try {
         if (ids.length > 1) {
-          const result = await api.bulkDelete(ids);
+          const result = await bulkDeleteAll(ids, api.bulkDelete);
           const deletedSet = new Set(result.deleted ?? []);
           ids.forEach(id => (deletedSet.has(id) ? setCompletedDelete(id) : clearDeleteGuard(id)));
           const failedIds = ids.filter(id => !deletedSet.has(id));
@@ -1267,8 +1269,9 @@ function MailboxList() {
           body: ids.length > 1 ? t('messageList.bulkDeleted.failBody', { count: ids.length }) : t('messageList.deleted.failBody'),
         });
       }
-    }, UNDO_COMMIT_DELAY_MS);
-    pendingDeleteTimers.current.set(key, { timer, message: visibleMessage, ids });
+    };
+    const timer = setTimeout(() => trackUndoable(runDelete()), UNDO_COMMIT_DELAY_MS);
+    pendingDeleteTimers.current.set(key, { timer, run: runDelete, message: visibleMessage, ids });
     addNotification({
       title: ids.length > 1 ? t('messageList.bulkDeleted.title', { count: ids.length }) : t('messageList.deleted.title'),
       body: ids.length > 1 ? t('messageList.bulkDeleted.body') : t('messageList.deleted.body'),
@@ -1287,6 +1290,7 @@ function MailboxList() {
     removeMessage, setExpandedThreadId, decrementUnread, incrementUnread,
     addNotification, t,
   ]);
+  const scheduleDelete = useMemo(() => tracksUndoable(holdDelete), [holdDelete]);
 
   // Antispam helpers (v0.1).
   //
@@ -1393,13 +1397,13 @@ function MailboxList() {
         const deleteIds = ids?.length ? ids : [message.id];
         try {
           if (deleteIds.length > 1) {
-            fetch('/api/mail/messages/bulk-delete', {
+            bulkChunks(deleteIds).forEach(chunk => fetch('/api/mail/messages/bulk-delete', {
               method: 'POST',
               credentials: 'include',
               headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'MailFlow' },
-              body: JSON.stringify({ ids: deleteIds }),
+              body: JSON.stringify({ ids: chunk }),
               keepalive: true,
-            });
+            }));
           } else {
             fetch(`/api/mail/messages/${deleteIds[0]}`, {
               method: 'DELETE',
@@ -1422,27 +1426,39 @@ function MailboxList() {
   // (Page refresh is handled by the beforeunload listener above which clears the map first.)
   // Locking fires them too, before the lock reaches the server: the unmount that follows the
   // lock would send them after it, and they would be refused.
+  // Emptying a folder sends them first as well (settleUndoables, #954), and waits for the answers.
   useEffect(() => {
     const flushDeletes = () => {
+      const sent = [];
       pendingDeleteTimers.current.forEach(({ timer, message, ids }) => {
         clearTimeout(timer);
         const deleteIds = ids?.length ? ids : [message.id];
         const deletePromise =
           deleteIds.length > 1
-            ? api.bulkDelete(deleteIds)
+            ? bulkDeleteAll(deleteIds, api.bulkDelete)
             : api.deleteMessage(deleteIds[0]);
-        deletePromise
+        sent.push(trackUndoable(deletePromise
           .then(result => {
             const actuallyDeleted = new Set(result?.deleted ?? deleteIds);
             deleteIds.forEach(id => (actuallyDeleted.has(id) ? setCompletedDelete(id) : clearDeleteGuard(id)));
           })
-          .catch(() => { deleteIds.forEach((id) => clearDeleteGuard(id)); });
+          .catch(() => { deleteIds.forEach((id) => clearDeleteGuard(id)); })));
       });
       pendingDeleteTimers.current.clear();
+      return sent;
+    };
+    // Emptying a folder sends them through their own timer path instead: in batches the server
+    // accepts, and a delete that fails puts its rows back and says so, as it would after the window.
+    const settleDeletes = () => {
+      const pending = [...pendingDeleteTimers.current.values()];
+      pendingDeleteTimers.current.clear();
+      return pending.map(({ timer, run }) => { clearTimeout(timer); return trackUndoable(run()); });
     };
     window.addEventListener('mailflow:will-lock', flushDeletes);
+    const unregister = registerUndoableSettler(settleDeletes, () => pendingDeleteTimers.current.size > 0);
     return () => {
       window.removeEventListener('mailflow:will-lock', flushDeletes);
+      unregister();
       flushDeletes();
     };
   }, []);
@@ -1707,7 +1723,7 @@ function MailboxList() {
     lastSelectIdxRef.current = clickedIdx;
   }, [displayMessages]);
 
-  const handleBulkDelete = useCallback(async (ids, msgs) => {
+  const holdBulkDelete = useCallback(async (ids, msgs) => {
     const key = `bulk:${ids[0]}`;
     // Selected thread rows delete the whole conversation, matching the
     // single-row delete path — without this only each thread's visible
@@ -1736,12 +1752,10 @@ function MailboxList() {
     setSelectionModeActive(false);
     setShowFolderPicker(false);
     let undone = false;
-    const timer = setTimeout(async () => {
+    const runDelete = async () => {
       pendingDeleteTimers.current.delete(key);
       if (undone) return;
-      const chunks = [];
-      for (let i = 0; i < deleteIds.length; i += 500) chunks.push(deleteIds.slice(i, i + 500));
-      const results = await Promise.allSettled(chunks.map(chunk => api.bulkDelete(chunk)));
+      const results = await Promise.allSettled(bulkChunks(deleteIds).map(chunk => api.bulkDelete(chunk)));
       results
         .filter(r => r.status === 'rejected')
         .forEach(r => console.error('Bulk delete failed:', r.reason?.message));
@@ -1764,8 +1778,9 @@ function MailboxList() {
       if (useStore.getState().searchQuery.trim()) {
         setSearchReloadToken(token => token + 1);
       }
-    }, UNDO_COMMIT_DELAY_MS);
-    pendingDeleteTimers.current.set(key, { timer, message: msgs[0], ids: deleteIds });
+    };
+    const timer = setTimeout(() => trackUndoable(runDelete()), UNDO_COMMIT_DELAY_MS);
+    pendingDeleteTimers.current.set(key, { timer, run: runDelete, message: msgs[0], ids: deleteIds });
     addNotification({
       title: t('messageList.bulkDeleted.title', { count: deleteIds.length }),
       body: t('messageList.bulkDeleted.body'),
@@ -1785,8 +1800,9 @@ function MailboxList() {
       },
     });
   }, [searchHasMore, removeMessage, prefetchSearchAfterRemoval, resolveMessagesForThreadAction, decrementUnread, incrementUnread, addNotification, t]);
+  const handleBulkDelete = useMemo(() => tracksUndoable(holdBulkDelete), [holdBulkDelete]);
 
-  const handleBulkMove = useCallback(async (ids, msgs, folder) => {
+  const holdBulkMove = useCallback(async (ids, msgs, folder) => {
     // Selected thread rows move the whole conversation. A folder path is
     // account-specific, so scope each thread's expansion to its row's own
     // account — the server would just skip (and previously silently drop)
@@ -1846,6 +1862,7 @@ function MailboxList() {
       },
     });
   }, [removeMessage, adjustUnread, resolveMessagesForThreadAction, addNotification, t]);
+  const handleBulkMove = useMemo(() => tracksUndoable(holdBulkMove), [holdBulkMove]);
 
   const handleRowMove = useCallback((e, msg) => {
     e.stopPropagation();
@@ -2446,6 +2463,79 @@ function MailboxList() {
   }, [showFolderPicker]);
   // ─────────────────────────────────────────────────────────────
 
+  // Moves one row, a conversation's messages with it.
+  const moveRow = tracksUndoable(async (message, folder) => {
+    const moved = message;
+    let moveMessages;
+    try {
+      moveMessages = keepDraftsApart(await resolveMessagesForThreadAction(message), message.id);
+    } catch (err) {
+      console.error('Failed to load thread for move:', err.message);
+      addNotification({ title: t('message.moved.failTitle'), body: t('message.moved.failBody') });
+      return;
+    }
+    // A folder path is account-specific: a thread can span accounts (and
+    // always includes Sent copies), and the server skips messages whose
+    // account lacks the destination folder. Scope the move to the
+    // right-clicked message's account so nothing is silently dropped.
+    moveMessages = moveMessages.filter(msg => msg?.account_id === moved.account_id);
+    const moveIds = [...new Set(moveMessages.map(msg => msg.id).filter(Boolean))];
+    if (!moveIds.length) moveIds.push(moved.id);
+    const moveHold = holdRemoval([moved, ...moveMessages, ...moveIds]);
+    removeMessage(moved.id, moved);
+    // Down for unread mail leaving INBOX, up for unread mail moved into it (inboxBadge.js).
+    const moveDelta = inboxMoveDelta(moved, folder);
+    adjustUnread(moved.account_id, moveDelta, { undoable: true });
+    // Remove the moved message from the selection so the action bar doesn't
+    // stay around claiming "X selected" for messages that are no longer here.
+    if (selectedIds.has(moved.id)) {
+      const next = new Set(selectedIds);
+      next.delete(moved.id);
+      setSelectedIds(next);
+      if (next.size === 0) setSelectionModeActive(false);
+    }
+    let moveUndone = false;
+    const moveTimer = holdUndoable(async () => {
+      if (moveUndone) return;
+      try {
+        const result = await api.bulkMove(moveIds, folder);
+        // The server reports per-message success (200 even when some IMAP
+        // moves fail or are skipped) — surface partial failures instead of
+        // letting the thread silently reappear on the next sync.
+        const movedSet = new Set(result.moved ?? []);
+        moveHold.settle(movedSet);
+        const failedCount = moveIds.filter(id => !movedSet.has(id)).length;
+        if (failedCount > 0) {
+          if (!movedSet.has(moved.id)) {
+            useStore.getState().restoreMessages([moved]);
+            adjustUnread(moved.account_id, -moveDelta);
+          }
+          addNotification({ type: 'error', title: t('message.moved.failTitle'), body: t('messageList.bulkMoved.failBody', { count: failedCount }) });
+        } else {
+          useStore.getState().recordRecentFolder({ accountId: moved.account_id, path: folder });
+        }
+      } catch (err) {
+        console.error('Move failed:', err.message);
+        moveHold.release();
+        useStore.getState().restoreMessages([moved]);
+        adjustUnread(moved.account_id, -moveDelta);
+        addNotification({ title: t('message.moved.failTitle'), body: t('message.moved.failBody') });
+      }
+    }, UNDO_COMMIT_DELAY_MS);
+    addNotification({
+      title: t('message.moved.title'),
+      body: folder,
+      onUndo: () => {
+        // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
+        if (!releaseUndoable(moveTimer)) return;
+        moveUndone = true;
+        moveHold.release();
+        useStore.getState().restoreMessages([moved]);
+        adjustUnread(moved.account_id, -moveDelta);
+      },
+    });
+  });
+
   const handleContextAction = async (action, message, data) => {
     switch (action) {
       case 'open':
@@ -2546,75 +2636,7 @@ function MailboxList() {
           // handleBulkMove already clears the selection internally.
           break;
         }
-        const moved = message;
-        let moveMessages;
-        try {
-          moveMessages = keepDraftsApart(await resolveMessagesForThreadAction(message), message.id);
-        } catch (err) {
-          console.error('Failed to load thread for move:', err.message);
-          addNotification({ title: t('message.moved.failTitle'), body: t('message.moved.failBody') });
-          break;
-        }
-        // A folder path is account-specific: a thread can span accounts (and
-        // always includes Sent copies), and the server skips messages whose
-        // account lacks the destination folder. Scope the move to the
-        // right-clicked message's account so nothing is silently dropped.
-        moveMessages = moveMessages.filter(msg => msg?.account_id === moved.account_id);
-        const moveIds = [...new Set(moveMessages.map(msg => msg.id).filter(Boolean))];
-        if (!moveIds.length) moveIds.push(moved.id);
-        const moveHold = holdRemoval([moved, ...moveMessages, ...moveIds]);
-        removeMessage(moved.id, moved);
-        // Down for unread mail leaving INBOX, up for unread mail moved into it (inboxBadge.js).
-        const moveDelta = inboxMoveDelta(moved, folder);
-        adjustUnread(moved.account_id, moveDelta, { undoable: true });
-        // Remove the moved message from the selection so the action bar doesn't
-        // stay around claiming "X selected" for messages that are no longer here.
-        if (selectedIds.has(moved.id)) {
-          const next = new Set(selectedIds);
-          next.delete(moved.id);
-          setSelectedIds(next);
-          if (next.size === 0) setSelectionModeActive(false);
-        }
-        let moveUndone = false;
-        const moveTimer = holdUndoable(async () => {
-          if (moveUndone) return;
-          try {
-            const result = await api.bulkMove(moveIds, folder);
-            // The server reports per-message success (200 even when some IMAP
-            // moves fail or are skipped) — surface partial failures instead of
-            // letting the thread silently reappear on the next sync.
-            const movedSet = new Set(result.moved ?? []);
-            moveHold.settle(movedSet);
-            const failedCount = moveIds.filter(id => !movedSet.has(id)).length;
-            if (failedCount > 0) {
-              if (!movedSet.has(moved.id)) {
-                useStore.getState().restoreMessages([moved]);
-                adjustUnread(moved.account_id, -moveDelta);
-              }
-              addNotification({ type: 'error', title: t('message.moved.failTitle'), body: t('messageList.bulkMoved.failBody', { count: failedCount }) });
-            } else {
-              useStore.getState().recordRecentFolder({ accountId: moved.account_id, path: folder });
-            }
-          } catch (err) {
-            console.error('Move failed:', err.message);
-            moveHold.release();
-            useStore.getState().restoreMessages([moved]);
-            adjustUnread(moved.account_id, -moveDelta);
-            addNotification({ title: t('message.moved.failTitle'), body: t('message.moved.failBody') });
-          }
-        }, UNDO_COMMIT_DELAY_MS);
-        addNotification({
-          title: t('message.moved.title'),
-          body: folder,
-          onUndo: () => {
-            // Already sent (a flush, as the page went into the back-forward cache): nothing to undo.
-            if (!releaseUndoable(moveTimer)) return;
-            moveUndone = true;
-            moveHold.release();
-            useStore.getState().restoreMessages([moved]);
-            adjustUnread(moved.account_id, -moveDelta);
-          },
-        });
+        await moveRow(message, folder);
         break;
       }
       case 'snooze': {
@@ -2645,7 +2667,9 @@ function MailboxList() {
           if (next.size === 0) setSelectionModeActive(false);
         }
         addNotification({ title: t('message.snoozed.title'), body: snoozedMsg.subject || t('common.noSubject') });
-        companionsRead.then(withIds => api.snoozeMessage(snoozedMsg.id, untilIso, withIds)).then(() => {
+        const snoozing = companionsRead.then(withIds => api.snoozeMessage(snoozedMsg.id, untilIso, withIds));
+        trackUndoable(snoozing); // the read before the request counts too
+        snoozing.then(() => {
           snoozeHold.settle();
           if (threadRow) invalidateThreadCache(threadId);
           return refreshCounts();
@@ -2785,7 +2809,7 @@ function MailboxList() {
     return arr.map(a => {
       if (typeof a === 'string') return a;
       const addr = a.address || a.email || '';
-      return (a.name && addr) ? `${a.name} <${addr}>` : (addr || a.name || '');
+      return formatRecipient(a.name, addr);
     }).filter(Boolean);
   };
 

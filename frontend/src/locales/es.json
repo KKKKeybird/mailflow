@@ -78,7 +78,8 @@
       "submit": "Enviar enlace",
       "sending": "Enviando…",
       "sentDesc": "Si existe una cuenta con ese correo de recuperación, recibirás un enlace en breve.",
-      "backToLogin": "← Volver al inicio de sesión"
+      "backToLogin": "← Volver al inicio de sesión",
+      "unavailable": "Este servidor no puede enviar correos para restablecer la contraseña. Pide a su administrador que te asigne una nueva."
     },
     "resetPassword": {
       "title": "Establecer nueva contraseña",
@@ -680,6 +681,7 @@
     "renameFailed": "Error al renombrar",
     "deleteFailed": "Error al eliminar",
     "emptyFailed": "Error al vaciar",
+    "emptyWaiting": "Tus últimos cambios aún se están guardando. Vuelve a intentar vaciar la carpeta en un momento.",
     "emptying": "Vaciando «{{name}}»…",
     "emptied": "Carpeta vaciada",
     "backToAccounts": "Volver a cuentas",
@@ -916,6 +918,7 @@
     }
   },
   "notifications": {
+    "openFailed": "No se pudo abrir este mensaje.",
     "newMessage": "Nuevo mensaje"
   },
   "signatureEditor": {
@@ -1192,7 +1195,8 @@
       "deleteScheduled": "Mensajes programados aún sin enviar que se eliminan con ella: {{n}}.",
       "deleteTitle": "¿Quitar la cuenta?",
       "deleteBody": "Se eliminarán todos los mensajes sincronizados de esta cuenta. No se puede deshacer.",
-      "deleteConfirm": "Quitar"
+      "deleteConfirm": "Quitar",
+      "errorPasswordForServer": "Has cambiado un servidor de correo. Introduce de nuevo su contraseña para que la guardada no se envíe a otro servidor."
     },
     "folderMappings": {
       "title": "Asignación de carpetas",
@@ -1529,7 +1533,9 @@
       },
       "eventAdminUserCreate": "Usuario añadido",
       "eventPasswordChanged": "Contraseña cambiada",
-      "eventPasswordChangeFail": "Cambio de contraseña fallido"
+      "eventPasswordChangeFail": "Cambio de contraseña fallido",
+      "recoveryNoSystemEmail": "Este servidor no puede enviar correos para restablecer la contraseña ni códigos de inicio de sesión hasta que un administrador configure el correo del sistema.",
+      "eventAdminPasswordResetLink": "Enlace para restablecer la contraseña creado"
     },
     "apiTokens": {
       "title": "Tokens de API",
@@ -1829,7 +1835,8 @@
       "testOk": "Conexión exitosa",
       "testFail": "Conexión fallida",
       "saved": "Configuración de correo del sistema guardada",
-      "removed": "Configuración de correo del sistema eliminada"
+      "removed": "Configuración de correo del sistema eliminada",
+      "resetNote": "Los correos para restablecer la contraseña se envían solo a través del correo del sistema."
     },
     "sso": {
       "title": "Inicio de sesión único",
@@ -2769,6 +2776,7 @@
       "auth": "El servidor ManageSieve rechazó el usuario o la contraseña.",
       "noPlain": "El servidor ManageSieve no ofrece inicio de sesión con contraseña.",
       "protocol": "El servidor ManageSieve envió una respuesta que MailFlow no entiende."
-    }
+    },
+    "mailboxPassword": "Contraseña del buzón"
   }
 }

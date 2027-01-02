@@ -145,7 +145,7 @@ export class FolderStatusMonitor {
   }
   async _refresh(account) {
     this.nextCheck.set(account.id, Date.now() + STATUS_INTERVAL_MS);
-    let any = false, failed = false, inboxObserved = false;
+    let any = false, failed = false, proxyInboxObserved = false;
     const changed = [];
     const pending = this.changedFolders.get(account.id);
     const first = pending ? [...pending].slice(0, STATUS_FOLDER_BATCH) : [];
@@ -162,23 +162,25 @@ export class FolderStatusMonitor {
       // On the fresh-login path this connection stays AUTHENTICATED (no selected mailbox, no
       // interference with IDLE). Other providers hand us a pooled client
       // instead, which may have a mailbox selected — STATUS tolerates that (#474 round 5).
+      const perFolder = this.withFolderClient?.(account);
       const check = async (client, row) => {
         try {
           const status = await observeFolder(client, account.id, row.path);
           if (!status) return;
           any = true;
           if (row.path === 'INBOX') {
-            inboxObserved = true;
+            proxyInboxObserved = Boolean(perFolder);
             // Publish the durable inbox sample before a slow rotating folder can delay it.
             this.broadcast({ type: 'folder_counts', accountId: account.id }, account.user_id);
           }
           if (folderNeedsSync(row, status)) changed.push({ row, status });
         } catch (err) {
+          // A vanished non-inbox folder on a live lease must not back off the account (#958).
+          if (err?.code === 'NotFound' && row.path !== 'INBOX' && client.usable !== false) return;
           failed = true;
           console.warn(`Folder status check failed for account ${account.id}: ${err.message}`);
         }
       };
-      const perFolder = this.withFolderClient?.(account);
       if (perFolder) {
         for (const row of rows) {
           await perFolder(async client => {
@@ -195,14 +197,14 @@ export class FolderStatusMonitor {
           }
         });
       }
-      if (failed && !inboxObserved) throw new Error('One or more folder status checks failed');
+      if (failed && !proxyInboxObserved) throw new Error('One or more folder status checks failed');
       this.failures.delete(account.id);
     } catch (err) {
       // A changed folder this cycle never reached is still owed its check.
       this.noteChangedFolders(account.id, first);
       const failures = (this.failures.get(account.id) || 0) + 1;
       this.failures.set(account.id, failures);
-      this.nextCheck.set(account.id, Date.now() + (inboxObserved ? STATUS_INTERVAL_MS : Math.min(600000, STATUS_INTERVAL_MS * 2 ** Math.min(failures - 1, 4))));
+      this.nextCheck.set(account.id, Date.now() + (proxyInboxObserved ? STATUS_INTERVAL_MS : Math.min(600000, STATUS_INTERVAL_MS * 2 ** Math.min(failures - 1, 4))));
       console.warn(`Folder status cycle failed for account ${account.id}: ${extractImapError(err)}`);
     } finally {
       // All transports are released, including when a later lease failed. Keep earlier

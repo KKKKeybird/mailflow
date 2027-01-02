@@ -198,3 +198,59 @@ END:VCARD</card:address-data>
     expect(cards[0].vcard).toContain('Tom <0> Ltd'); // entities still decoded
   });
 });
+
+describe('readLimited', () => {
+  it('stops a response that goes past the limit, and reads one within it', async () => {
+    const { readLimited } = await import('./carddavClient.js');
+    let sent = 0, cancelled = false;
+    const endless = new Response(new ReadableStream({ pull(ctl) { sent++; ctl.enqueue(new Uint8Array(1024 * 1024)); }, cancel() { cancelled = true; } }));
+    await expect(readLimited(endless, 3 * 1024 * 1024)).rejects.toThrow('more than 3 MB');
+    expect(cancelled).toBe(true);
+    expect(sent).toBeLessThan(8);
+    expect(await readLimited(new Response('Žluť 日本'), 1024)).toBe('Žluť 日本');
+  });
+});
+
+describe('a truncated listing', () => {
+  const xml = inner => `<multistatus xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">${inner}<response><href>/dav/</href><status>HTTP/1.1 507 Insufficient Storage</status></response></multistatus>`;
+  it('is refused, so a sync does not delete what it left out', async () => {
+    const { parseAddressBooks, parseCardHrefs } = await import('./carddavClient.js');
+    const book = '<response><href>/dav/a/</href><propstat><prop><resourcetype><collection/><C:addressbook/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>';
+    expect(() => parseAddressBooks(xml(book), 'https://x.example/dav/')).toThrow(/truncated/);
+    expect(() => parseCardHrefs(xml('<response><href>/dav/a/1.vcf</href></response>'), 'https://x.example/dav/a/')).toThrow(/truncated/);
+  });
+});
+
+describe('an answer that is not the whole book', () => {
+  const ms = inner => `<multistatus xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">${inner}</multistatus>`;
+  const entry = (href, status) => `<response><href>${href}</href><propstat><prop><C:address-data/></prop><status>HTTP/1.1 ${status}</status></propstat></response>`;
+  const BOOK = 'https://x.example/dav/a/';
+  it('is refused when it is no multistatus, or a card in it failed', () => {
+    for (const body of ['', '<html><body>Login</body></html>', ms(entry('/dav/a/1.vcf', '500 Internal Server Error')), ms(entry('/dav/a/1.vcf', '403 Forbidden')),
+      ms('<response><href>/dav/a/1.vcf</href><status>HTTP/1.1 503 Service Unavailable</status></response>')]) {
+      expect(() => parseCards(body, BOOK), body).toThrow(/incomplete|not a CardDAV/);
+    }
+  });
+  it('takes an empty book, a card that is gone, and the entry of the book itself', () => {
+    expect(parseCards(ms(''), BOOK)).toEqual([]);
+    expect(parseCards(ms(entry('/dav/a/1.vcf', '404 Not Found') + entry('/dav/a/', '403 Forbidden')), BOOK)).toEqual([]);
+  });
+});
+
+describe('answers cut short, and books that could not be read', () => {
+  const open = '<d:multistatus xmlns:d="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">';
+  const book = (href, status) => `<d:response><d:href>${href}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/><C:addressbook/></d:resourcetype></d:prop><d:status>HTTP/1.1 ${status}</d:status></d:propstat></d:response>`;
+  it('refuses XML that ends before the multistatus does', () => {
+    expect(() => parseCards(`${open}<d:response><d:href>/dav/a/1.vcf</d:href></d:response>`, 'https://x.example/dav/a/')).toThrow(/incomplete/);
+    expect(parseCards('<d:multistatus xmlns:d="DAV:"/>', 'https://x.example/dav/a/')).toEqual([]);
+  });
+  it('says when a collection could not be read, and still lists the others', () => {
+    const failing = '<d:response><d:href>/dav/b/</d:href><d:status>HTTP/1.1 503 Service Unavailable</d:status></d:response>';
+    for (const other of [failing, book('/dav/b/', '500 Internal Server Error'), book('/dav/b/', '404 Not Found')]) {
+      const books = parseAddressBooks(`${open}${book('/dav/a/', '200 OK')}${other}</d:multistatus>`, 'https://x.example/dav/');
+      expect(books.map(b => b.url)).toEqual(['https://x.example/dav/a/']);
+      expect(books.incomplete).toBe(true);
+    }
+    expect(parseAddressBooks(`${open}${book('/dav/a/', '200 OK')}</d:multistatus>`, 'https://x.example/dav/').incomplete).toBeUndefined();
+  });
+});
