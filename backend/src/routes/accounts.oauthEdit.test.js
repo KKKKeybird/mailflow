@@ -33,7 +33,7 @@ describe('PUT /api/accounts/:id for an OAuth account', () => {
   afterAll(async () => { await new Promise(resolve => server.close(resolve)); });
   beforeEach(() => {
     query.mockReset().mockImplementation(async (sql) => {
-      if (/^SELECT \* FROM email_accounts/.test(sql)) return { rows: [{ id: ID, oauth_provider: provider }] };
+      if (/^SELECT id, oauth_provider, .* FROM email_accounts WHERE id = \$1 AND user_id = \$2/.test(sql)) return { rows: [{ id: ID, oauth_provider: provider }] };
       if (/^UPDATE email_accounts/.test(sql)) return { rows: [{ id: ID }] };
       return { rows: [] };
     });
